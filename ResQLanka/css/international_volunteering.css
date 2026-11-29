@@ -535,3 +535,26 @@
         flex-direction: column;
     }
 }
+
+.program-empty {
+    padding: 22px;
+    border-radius: 21px;
+    background: #fff;
+    color: #71809b;
+    font-size: 12px;
+    border: 1px solid #e8eef9;
+}
+
+.opportunity-card[hidden] {
+    display: none;
+}
+
+.opportunity-actions button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+    font-family: inherit;
+}
+
+.accepted-status b {
+    color: #159766;
+}

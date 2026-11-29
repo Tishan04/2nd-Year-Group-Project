@@ -5,6 +5,27 @@ $activePage = "international";
 
 require_once __DIR__ . "/../../config/session.php";
 requireRole("registered_user");
+require_once __DIR__ . "/../../models/InternationalProgram.php";
+
+$model = new InternationalProgram();
+$programs = $model->openPrograms();
+$applications = $model->applications((int) $_SESSION["user_id"]);
+$countries = array_unique(array_column($programs, "country"));
+$categories = array_unique(array_column($programs, "category"));
+sort($countries);
+sort($categories);
+
+$upcoming = 0;
+foreach ($programs as $program) {
+    if ($program["application_deadline"] <= date("Y-m-d", strtotime("+7 days"))) {
+        $upcoming++;
+    }
+}
+
+function programE($value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, "UTF-8");
+}
 
 include __DIR__ . "/../layouts/header.php";
 include __DIR__ . "/../layouts/navbar.php";
@@ -19,114 +40,84 @@ include __DIR__ . "/../layouts/navbar.php";
                 <div>
                     <span class="section-label">GLOBAL OPPORTUNITIES</span>
                     <h2>International Volunteering</h2>
-                    <p>Explore available abroad opportunities and apply online.</p>
+                    <p>Explore available volunteer opportunities abroad. Online applications will be available soon.</p>
                 </div>
             </div>
 
             <section class="international-stats">
                 <article class="international-stat stat-blue">
                     <div class="international-stat-icon"><i class="fa-solid fa-earth-asia"></i></div>
-                    <div><strong>6</strong><span>Open opportunities</span></div>
+                    <div><strong><?= count($programs) ?></strong><span>Open opportunities</span></div>
                 </article>
                 <article class="international-stat stat-green">
                     <div class="international-stat-icon"><i class="fa-solid fa-location-dot"></i></div>
-                    <div><strong>4</strong><span>Countries available</span></div>
+                    <div><strong><?= count($countries) ?></strong><span>Countries available</span></div>
                 </article>
                 <article class="international-stat stat-orange">
                     <div class="international-stat-icon"><i class="fa-regular fa-clipboard"></i></div>
-                    <div><strong>2</strong><span>Applications submitted</span></div>
+                    <div><strong><?= count($applications) ?></strong><span>Applications submitted</span></div>
                 </article>
                 <article class="international-stat stat-purple">
                     <div class="international-stat-icon"><i class="fa-regular fa-calendar-days"></i></div>
-                    <div><strong>3</strong><span>Upcoming deadlines</span></div>
+                    <div><strong><?= $upcoming ?></strong><span>Deadlines within 7 days</span></div>
                 </article>
             </section>
 
             <section class="international-filters">
                 <div class="opportunity-search">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" placeholder="Search opportunities">
+                    <input type="search" id="program-search" aria-label="Search opportunities" placeholder="Search opportunities">
                 </div>
 
-                <select aria-label="Country filter">
-                    <option>All Countries</option>
-                    <option>Vietnam</option>
-                    <option>Nepal</option>
-                    <option>Indonesia</option>
+                <select id="country-filter" aria-label="Country filter">
+                    <option value="">All Countries</option>
+                    <?php foreach ($countries as $country): ?>
+                        <option value="<?= programE($country) ?>"><?= programE($country) ?></option>
+                    <?php endforeach; ?>
                 </select>
 
-                <select aria-label="Program filter">
-                    <option>All Programs</option>
-                    <option>Education</option>
-                    <option>Community Support</option>
-                    <option>Youth Development</option>
+                <select id="category-filter" aria-label="Program filter">
+                    <option value="">All Programs</option>
+                    <?php foreach ($categories as $category): ?>
+                        <option value="<?= programE($category) ?>"><?= programE($category) ?></option>
+                    <?php endforeach; ?>
                 </select>
 
-                <select class="sort-select" aria-label="Sort opportunities">
-                    <option>Sort: Deadline</option>
-                    <option>Sort: Country</option>
-                    <option>Sort: Points</option>
+                <select id="program-sort" class="sort-select" aria-label="Sort opportunities">
+                    <option value="deadline">Sort: Deadline</option>
+                    <option value="country">Sort: Country</option>
+                    <option value="points">Sort: Points</option>
                 </select>
             </section>
 
             <div class="international-grid">
-                <section class="opportunities-list">
-                    <article class="opportunity-card opportunity-blue">
-                        <div class="opportunity-icon blue-icon"><i class="fa-solid fa-graduation-cap"></i></div>
-                        <div class="opportunity-details">
-                            <span class="open-badge">OPEN</span>
-                            <h3>Global Classroom - Vietnam</h3>
-                            <div class="opportunity-meta">
-                                <span><i class="fa-solid fa-location-dot"></i> Dong Ha, Quang Tri, Vietnam</span>
-                                <span><i class="fa-regular fa-clock"></i> 06 Weeks</span>
-                                <span><i class="fa-regular fa-calendar"></i> 31st August 2026</span>
-                                <span><i class="fa-solid fa-ranking-star"></i> 20 Points</span>
+                <section class="opportunities-list" id="program-list">
+                    <?php foreach ($programs as $program): ?>
+                        <article class="opportunity-card opportunity-blue"
+                            data-country="<?= programE($program["country"]) ?>"
+                            data-category="<?= programE($program["category"]) ?>"
+                            data-deadline="<?= programE($program["application_deadline"]) ?>"
+                            data-points="<?= (int) $program["minimum_points"] ?>">
+                            <div class="opportunity-icon blue-icon"><i class="fa-solid fa-earth-asia"></i></div>
+                            <div class="opportunity-details">
+                                <span class="open-badge">OPEN</span>
+                                <h3><?= programE($program["title"]) ?></h3>
+                                <div class="opportunity-meta">
+                                    <span><i class="fa-solid fa-location-dot"></i> <?= programE($program["location"]) ?>, <?= programE($program["country"]) ?></span>
+                                    <span><i class="fa-regular fa-clock"></i> <?= programE($program["duration"]) ?></span>
+                                    <span><i class="fa-regular fa-calendar"></i> <?= date("j M Y", strtotime($program["application_deadline"])) ?></span>
+                                    <span><i class="fa-solid fa-ranking-star"></i> <?= (int) $program["minimum_points"] ?> Points / <?= programE($program["minimum_tier"]) ?></span>
+                                    <span><?= programE($program["category"]) ?></span>
+                                </div>
+                                <p><?= programE($program["description"]) ?></p>
                             </div>
-                            <p>Support school students through English learning and cultural exchange activities.</p>
-                        </div>
-                        <div class="opportunity-actions">
-                            <a href="#" class="primary-action">Download Form</a>
-                            <a href="#" class="secondary-action">Upload Form</a>
-                        </div>
-                    </article>
-
-                    <article class="opportunity-card opportunity-green">
-                        <div class="opportunity-icon green-icon"><i class="fa-solid fa-mountain-sun"></i></div>
-                        <div class="opportunity-details">
-                            <span class="open-badge">OPEN</span>
-                            <h3>Community Support - Nepal</h3>
-                            <div class="opportunity-meta">
-                                <span><i class="fa-solid fa-location-dot"></i> Pokhara, Nepal</span>
-                                <span><i class="fa-regular fa-clock"></i> 04 Weeks</span>
-                                <span><i class="fa-regular fa-calendar"></i> 3rd September 2026</span>
-                                <span><i class="fa-solid fa-ranking-star"></i> 15 Points</span>
+                            <div class="opportunity-actions">
+                                <button class="primary-action" disabled>Download Form</button>
+                                <button class="secondary-action" disabled>Upload Form</button>
                             </div>
-                            <p>Assist with community outreach, education support, and local volunteer projects.</p>
-                        </div>
-                        <div class="opportunity-actions">
-                            <a href="#" class="primary-action">Download Form</a>
-                            <a href="#" class="secondary-action">Upload Form</a>
-                        </div>
-                    </article>
-
-                    <article class="opportunity-card opportunity-orange">
-                        <div class="opportunity-icon orange-icon"><i class="fa-solid fa-people-group"></i></div>
-                        <div class="opportunity-details">
-                            <span class="open-badge">OPEN</span>
-                            <h3>Youth Development - Indonesia</h3>
-                            <div class="opportunity-meta">
-                                <span><i class="fa-solid fa-location-dot"></i> Bandung, Indonesia</span>
-                                <span><i class="fa-regular fa-clock"></i> 05 Weeks</span>
-                                <span><i class="fa-regular fa-calendar"></i> 31st September 2026</span>
-                                <span><i class="fa-solid fa-ranking-star"></i> 15 Points</span>
-                            </div>
-                            <p>Take part in youth empowerment workshops and awareness campaigns.</p>
-                        </div>
-                        <div class="opportunity-actions">
-                            <a href="#" class="primary-action">Download Form</a>
-                            <a href="#" class="secondary-action">Upload Form</a>
-                        </div>
-                    </article>
+                        </article>
+                    <?php endforeach; ?>
+                    <p class="program-empty" id="program-empty" <?= $programs ? "hidden" : "" ?>>No matching opportunities available.</p>
                 </section>
 
                 <aside class="international-side-column">
@@ -146,19 +137,22 @@ include __DIR__ . "/../layouts/navbar.php";
                             <div class="side-heading-icon status-heading-icon"><i class="fa-regular fa-circle-check"></i></div>
                             <h3>My Application Status</h3>
                         </div>
-                        <div class="application-status pending-status">
-                            <strong>VIETNAM</strong>
-                            <span>Status: <b>Pending</b></span>
-                        </div>
-                        <div class="application-status rejected-status">
-                            <strong>NEPAL</strong>
-                            <span>Status: <b>Rejected</b></span>
-                        </div>
+                        <?php foreach ($applications as $application): ?>
+                            <div class="application-status <?= programE(strtolower($application["status"])) ?>-status">
+                                <strong><?= programE($application["title"]) ?></strong>
+                                <span>Status: <b><?= programE($application["status"]) ?></b></span>
+                            </div>
+                        <?php endforeach; ?>
+                        <?php if (!$applications): ?>
+                            <div class="application-status"><span>No applications submitted yet.</span></div>
+                        <?php endif; ?>
                     </section>
                 </aside>
             </div>
         </section>
     </main>
 </div>
+
+<script src="../../js/international_programs.js"></script>
 
 <?php include __DIR__ . "/../layouts/footer.php"; ?>

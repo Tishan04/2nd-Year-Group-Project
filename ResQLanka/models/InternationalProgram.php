@@ -18,6 +18,26 @@ class InternationalProgram
         )->fetchAll();
     }
 
+    public function openPrograms(): array
+    {
+        return $this->conn->query(
+            "SELECT * FROM international_programs
+             WHERE status = 'Open' AND application_deadline >= CURDATE()
+             ORDER BY application_deadline, program_id"
+        )->fetchAll();
+    }
+
+    public function applications(int $userId): array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT a.status, p.title FROM international_applications a
+             JOIN international_programs p ON p.program_id = a.program_id
+             WHERE a.user_id = ? ORDER BY a.submitted_at DESC"
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetchAll();
+    }
+
     public function find(int $id): ?array
     {
         $stmt = $this->conn->prepare("SELECT * FROM international_programs WHERE program_id = ?");
