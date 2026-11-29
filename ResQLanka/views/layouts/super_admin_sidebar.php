@@ -20,6 +20,10 @@
             <span class="nav-icon"><i class="fa-solid fa-clipboard-list"></i></span>
             <span>Manage Inventory</span>
         </a>
+        <a href="../international/manage_programs.php" class="nav-item <?= ($activePage ?? '') === 'international' ? 'active' : '' ?>">
+            <span class="nav-icon"><i class="fa-solid fa-earth-asia"></i></span>
+            <span>International Volunteering</span>
+        </a>
     </nav>
 
     <div class="sidebar-volunteer-card">
