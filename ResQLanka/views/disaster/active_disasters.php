@@ -22,6 +22,8 @@ function escape($value)
     );
 }
 
+$districts = require __DIR__ . "/../../config/districts.php";
+
 function getDisasterCover($type)
 {
     $covers = [
@@ -116,8 +118,6 @@ $disasters = $disasterStmt->fetchAll(PDO::FETCH_ASSOC);
 
 include __DIR__ . "/../layouts/header.php";
 include __DIR__ . "/../layouts/navbar.php";
-
-
 ?>
 
 <div class="app-layout">
@@ -151,7 +151,7 @@ include __DIR__ . "/../layouts/sidebar.php";
                 </div>
             </article>
 
-             <?php
+            <?php
                 $moderateCount = 0;
                 foreach ($disasters as $disaster) {
                     if (($disaster['priority'] ?? '') === 'Medium') {
@@ -215,33 +215,10 @@ include __DIR__ . "/../layouts/sidebar.php";
                     
                     <select name="district" onchange="this.form.submit()" class="custom-select">
                         <option value="All" <?= $selectedDistrict === 'All' ? 'selected' : '' ?>>All Districts</option>
-                        <option value="Ampara" <?= $selectedDistrict === 'Ampara' ? 'selected' : '' ?>>Ampara</option>
-                        <option value="Anuradhapura" <?= $selectedDistrict === 'Anuradhapura' ? 'selected' : '' ?>>Anuradhapura</option>
-                        <option value="Badulla" <?= $selectedDistrict === 'Badulla' ? 'selected' : '' ?>>Badulla</option>
-                        <option value="Batticaloa" <?= $selectedDistrict === 'Batticaloa' ? 'selected' : '' ?>>Batticaloa</option>
-                        <option value="Colombo" <?= $selectedDistrict === 'Colombo' ? 'selected' : '' ?>>Colombo</option>
-                        <option value="Galle" <?= $selectedDistrict === 'Galle' ? 'selected' : '' ?>>Galle</option>
-                        <option value="Gampaha" <?= $selectedDistrict === 'Gampaha' ? 'selected' : '' ?>>Gampaha</option>
-                        <option value="Hambantota" <?= $selectedDistrict === 'Hambantota' ? 'selected' : '' ?>>Hambantota</option>
-                        <option value="Jaffna" <?= $selectedDistrict === 'Jaffna' ? 'selected' : '' ?>>Jaffna</option>
-                        <option value="Kalutara" <?= $selectedDistrict === 'Kalutara' ? 'selected' : '' ?>>Kalutara</option>
-                        <option value="Kandy" <?= $selectedDistrict === 'Kandy' ? 'selected' : '' ?>>Kandy</option>
-                        <option value="Kegalle" <?= $selectedDistrict === 'Kegalle' ? 'selected' : '' ?>>Kegalle</option>
-                        <option value="Kilinochchi" <?= $selectedDistrict === 'Kilinochchi' ? 'selected' : '' ?>>Kilinochchi</option>
-                        <option value="Kurunegala" <?= $selectedDistrict === 'Kurunegala' ? 'selected' : '' ?>>Kurunegala</option>
-                        <option value="Mannar" <?= $selectedDistrict === 'Mannar' ? 'selected' : '' ?>>Mannar</option>
-                        <option value="Matale" <?= $selectedDistrict === 'Matale' ? 'selected' : '' ?>>Matale</option>
-                        <option value="Matara" <?= $selectedDistrict === 'Matara' ? 'selected' : '' ?>>Matara</option>
-                        <option value="Monaragala" <?= $selectedDistrict === 'Monaragala' ? 'selected' : '' ?>>Monaragala</option>
-                        <option value="Mullaitivu" <?= $selectedDistrict === 'Mullaitivu' ? 'selected' : '' ?>>Mullaitivu</option>
-                        <option value="Nuwara Eliya" <?= $selectedDistrict === 'Nuwara Eliya' ? 'selected' : '' ?>>Nuwara Eliya</option>
-                        <option value="Polonnaruwa" <?= $selectedDistrict === 'Polonnaruwa' ? 'selected' : '' ?>>Polonnaruwa</option>
-                        <option value="Puttalam" <?= $selectedDistrict === 'Puttalam' ? 'selected' : '' ?>>Puttalam</option>
-                        <option value="Ratnapura" <?= $selectedDistrict === 'Ratnapura' ? 'selected' : '' ?>>Ratnapura</option>
-                        <option value="Trincomalee" <?= $selectedDistrict === 'Trincomalee' ? 'selected' : '' ?>>Trincomalee</option>
-                        <option value="Vavuniya" <?= $selectedDistrict === 'Vavuniya' ? 'selected' : '' ?>>Vavuniya</option>
+                        <?php foreach ($districts as $district): ?>
+                            <option value="<?= escape($district) ?>" <?= $district === $selectedDistrict ? "selected" : "" ?>><?= escape($district) ?> </option>
+                        <?php endforeach; ?>
                     </select>
-                
                 </div>
             </div>
             </form>
