@@ -1,91 +1,86 @@
+
 <?php
+
 $activePage = "disasters";
-session_start();
 
-require_once "../../config/database.php";
+// Load the assignment controller.
+// It also loads the session configuration and model.
+require_once __DIR__ . "/../../controllers/VolunteerAssignmentController.php";
 
-$database = new Database();
-$conn = $database->connect();
+// Create controller object.
+$assignmentController = new VolunteerAssignmentController();
 
-$createdBy = $_SESSION["user_id"] ?? null;
-
+// Helper function to safely display values.
 function escape($value)
 {
     return htmlspecialchars(
-        (string)$value,
+        (string) $value,
         ENT_QUOTES,
         "UTF-8"
     );
 }
 
+// Messages.
 $successMessage = "";
 $errorMessage = "";
 
+// Form values.
+$disasterId = "";
+$title = "";
+$category = "";
+$location = "";
+$volunteersNeeded = "";
+$severity = "";
+$startDate = "";
+$endDate = "";
+$applicationDeadline = "";
+$duration = "";
+$description = "";
+$additionalInfo = "";
+$requirements = [];
 
-$disasters = [];
-
-$disasterQuery = "
-    SELECT
-        disaster_id,
-        title,
-        disaster_type,
-        location,
-        priority,
-        status
-    FROM DISASTER
-    WHERE status <> 'Resolved'
-    ORDER BY created_at DESC
-";
-
+// Get disasters belonging to the logged-in district admin.
 try {
 
-    $disasterResult = $conn->query($disasterQuery);
+    $disasters = $assignmentController->getDisastersForDistrict();
 
-    $disasters = $disasterResult->fetchAll(PDO::FETCH_ASSOC);
+} catch (Throwable $e) {
 
-} catch (PDOException $e) {
+    error_log("Disaster loading error: " . $e->getMessage());
 
-    $errorMessage = "Failed to load disasters: " . $e->getMessage();
+    $disasters = [];
+
+    $errorMessage = "Failed to load disasters. Please try again.";
 
 }
 
+// Get locations from the district's disasters.
+// This prevents locations from other districts appearing in the form.
 $locations = [];
 
-$locationQuery = "
-    SELECT DISTINCT location
-    FROM DISASTER
-    WHERE location IS NOT NULL
-      AND location <> ''
-    ORDER BY location ASC
-";
+foreach ($disasters as $disaster) {
 
-try {
+    $disasterLocation = trim($disaster["location"] ?? "");
 
-    $locationResult = $conn->query($locationQuery);
-
-    $locationRows = $locationResult->fetchAll(PDO::FETCH_ASSOC);
-
-    foreach ($locationRows as $row) {
-
-        $locations[] = $row["location"];
-
+    if ($disasterLocation !== "") {
+        $locations[] = $disasterLocation;
     }
-
-} catch (PDOException $e) {
-
-    $errorMessage = "Failed to load locations: " . $e->getMessage();
 
 }
 
+$locations = array_values(array_unique($locations));
+sort($locations);
 
+// Handle form submission.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    
+    // Keep submitted values so they remain in the form
+    // if validation fails.
     $disasterId = $_POST["disaster_id"] ?? "";
     $title = trim($_POST["title"] ?? "");
     $category = trim($_POST["assignment_category"] ?? "");
     $location = trim($_POST["location"] ?? "");
-    $volunteersNeeded = trim($_POST["volunteers_needed"] ?? "");
+    $volunteersNeeded = $_POST["volunteers_needed"] ?? "";
     $severity = trim($_POST["severity"] ?? "");
     $startDate = $_POST["start_date"] ?? "";
     $endDate = $_POST["end_date"] ?? "";
@@ -94,142 +89,44 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $description = trim($_POST["description"] ?? "");
     $additionalInfo = trim($_POST["additional_info"] ?? "");
 
-    
-
     $requirements = $_POST["volunteer_requirements"] ?? [];
 
-    if (!empty($requirements)) {
+    if (!is_array($requirements)) {
+        $requirements = [];
+    }
 
-        $volunteerRequirements = implode(", ", $requirements);
+    // Send the form data to the controller.
+    $result = $assignmentController->createAssignment($_POST);
+
+    if (!empty($result["success"])) {
+
+        $successMessage = $result["message"];
+
+        // Clear form values after successful creation.
+        $disasterId = "";
+        $title = "";
+        $category = "";
+        $location = "";
+        $volunteersNeeded = "";
+        $severity = "";
+        $startDate = "";
+        $endDate = "";
+        $applicationDeadline = "";
+        $duration = "";
+        $description = "";
+        $additionalInfo = "";
+        $requirements = [];
 
     } else {
 
-        $volunteerRequirements = "";
+        $errorMessage = $result["message"] ?? "Failed to create assignment.";
 
     }
-   
 
-    if (
-        empty($disasterId) ||
-        empty($title) ||
-        empty($category) ||
-        empty($location) ||
-        empty($volunteersNeeded) ||
-        empty($severity) ||
-        empty($startDate) ||
-        empty($endDate) ||
-        empty($applicationDeadline) ||
-        empty($duration) ||
-        empty($description) ||
-        empty($volunteerRequirements)
-    ) {
-
-        $errorMessage = "Please fill in all required fields.";
-
-    } elseif ($endDate < $startDate) {
-
-        $errorMessage = "End date cannot be before the start date.";
-
-    } elseif ($applicationDeadline > $endDate) {
-
-        $errorMessage =
-            "Application deadline cannot be after the assignment end date.";
-
-    } else {
-
-       
-
-        $sql = "
-            INSERT INTO VOLUNTEER_ASSIGNMENT
-            (
-                disaster_id,
-                title,
-                assignment_category,
-                description,
-                location,
-                start_date,
-                end_date,
-                application_deadline,
-                severity,
-                duration,
-                volunteers_needed,
-                volunteer_requirements,
-                additional_info,
-                status,
-                created_by
-            )
-            VALUES
-            (
-                :disaster_id,
-                :title,
-                :assignment_category,
-                :description,
-                :location,
-                :start_date,
-                :end_date,
-                :application_deadline,
-                :severity,
-                :duration,
-                :volunteers_needed,
-                :volunteer_requirements,
-                :additional_info,
-                'Ongoing',
-                :created_by
-            )
-        ";
-
-        try {
-
-            $stmt = $conn->prepare($sql);
-
-            $stmt->execute([
-                ":disaster_id" => $disasterId,
-                ":title" => $title,
-                ":assignment_category" => $category,
-                ":description" => $description,
-                ":location" => $location,
-                ":start_date" => $startDate,
-                ":end_date" => $endDate,
-                ":application_deadline" => $applicationDeadline,
-                ":severity" => $severity,
-                ":duration" => $duration,
-                ":volunteers_needed" => $volunteersNeeded,
-                ":volunteer_requirements" => $volunteerRequirements,
-                ":additional_info" => $additionalInfo,
-                ":created_by" => $createdBy
-            ]);
-
-            $successMessage =
-                "Assignment request created successfully.";
-
-          
-
-            $disasterId = "";
-            $title = "";
-            $category = "";
-            $location = "";
-            $volunteersNeeded = "";
-            $severity = "";
-            $startDate = "";
-            $endDate = "";
-            $applicationDeadline = "";
-            $duration = "";
-            $description = "";
-            $additionalInfo = "";
-            $requirements = [];
-
-        } catch (PDOException $e) {
-
-            $errorMessage =
-                "Failed to create assignment: "
-                . $e->getMessage();
-
-        }
-
-    }
 }
 
 ?>
+
 
 
 <!DOCTYPE html>

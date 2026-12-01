@@ -1,184 +1,99 @@
-<?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 
+<?php
 
 $activePage = "disasters";
-require_once "../../config/database.php";
 
+// Load the volunteer application controller.
+// This also loads the session configuration.
+require_once __DIR__ . "/../../controllers/VolunteerApplicationController.php";
+
+// Create controller.
+$applicationController = new VolunteerApplicationController();
+
+// Read logged-in volunteer information.
 $fullName = $_SESSION["name"] ?? "Volunteer";
 $tier = $_SESSION["tier"] ?? "Bronze";
 $points = $_SESSION["points"] ?? 0;
 $userId = $_SESSION["user_id"] ?? null;
 
+// Helper function for safe output.
 function escape($value)
 {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+    return htmlspecialchars(
+        (string) $value,
+        ENT_QUOTES,
+        "UTF-8"
+    );
 }
 
-$assignmentId = filter_input(INPUT_GET, "assignment_id", FILTER_VALIDATE_INT);
+// Read assignment ID from URL.
+$assignmentId = filter_input(
+    INPUT_GET,
+    "assignment_id",
+    FILTER_VALIDATE_INT
+);
 
-if (!$assignmentId) {
+if (!$assignmentId || $assignmentId <= 0) {
     header("Location: active_disasters.php");
     exit;
 }
 
+// Initialize page variables.
+$assignment = null;
+$errors = [];
+$success = false;
+$pageError = "";
+
+// Load assignment details through controller.
 try {
-    $database = new Database();
-    $conn = $database->connect();
 
-    /*
-     * Get the selected assignment together with its disaster.
-     * This is why every "View Details" button opens the correct
-     * assignment/disaster using assignment_id.
-     */
-    $sql = "
-        SELECT
-            va.assignment_id,
-            va.disaster_id,
-            va.title AS assignment_title,
-            va.assignment_category,
-            va.description AS assignment_description,
-            va.location AS assignment_location,
-            va.start_date,
-            va.end_date,
-            va.severity,
-            va.duration AS assignment_duration,
-            va.volunteers_needed,
-            va.volunteer_requirements,
-            va.additional_info,
-            va.status AS assignment_status,
-
-            d.title AS disaster_title,
-            d.disaster_type,
-            d.description AS disaster_description,
-            d.location AS disaster_location,
-            d.priority,
-            d.status AS disaster_status,
-            d.duration AS disaster_duration
-        FROM VOLUNTEER_ASSIGNMENT va
-        INNER JOIN DISASTER d
-            ON d.disaster_id = va.disaster_id
-        WHERE va.assignment_id = :assignment_id
-        LIMIT 1
-    ";
-
-    $stmt = $conn->prepare($sql);
-    $stmt->execute([
-        ":assignment_id" => $assignmentId
-    ]);
-
-    $assignment = $stmt->fetch(PDO::FETCH_ASSOC);
+    $assignment = $applicationController->getAssignment(
+        (int) $assignmentId
+    );
 
     if (!$assignment) {
-        header("Location: active_disasters.php");
-        exit;
+        $pageError = "The selected assignment could not be found.";
     }
 
-    $errors = [];
-    $success = false;
+} catch (Throwable $e) {
 
-    
-    if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    error_log("Assignment loading error: " . $e->getMessage());
 
-        $contactNumber = trim($_POST["contact_number"] ?? "");
-        $availability = trim($_POST["availability"] ?? "");
-        $canTravel = trim($_POST["can_travel"] ?? "");
-        $comfortableWithFuel = trim($_POST["comfortable_with_fuel"] ?? "");
-
-        $skills = $_POST["skills_experience"] ?? [];
-        if (!is_array($skills)) {
-            $skills = [$skills];
-        }
-
-        $skills = array_values(array_filter(array_map("trim", $skills)));
-        $skillsExperience = implode(", ", $skills);
-
-        $additionalNote = trim($_POST["additional_note"] ?? "");
-        $agreedToTerms = isset($_POST["agreed_to_terms"]) ? 1 : 0;
-
-        if ($contactNumber === "") {
-            $errors[] = "Please enter your contact number.";
-        }
-
-        if ($availability === "") {
-            $errors[] = "Please select your availability.";
-        }
-
-        if ($canTravel === "") {
-            $errors[] = "Please select whether you can travel to this location.";
-        }
-
-        if ($comfortableWithFuel === "") {
-            $errors[] = "Please select whether you are comfortable with fuel-related conditions.";
-        }
-
-        if ($skillsExperience === "") {
-            $errors[] = "Please select at least one relevant skill or experience.";
-        }
-
-        if ($agreedToTerms !== 1) {
-            $errors[] = "You must agree to follow the coordinator instructions.";
-        }
-
-        if (empty($errors)) {
-
-            /*
-             * user_id is taken from the login session when available.
-             * It is allowed to be NULL by your table design.
-             */
-            $insertSql = "
-                INSERT INTO VOLUNTEER_APPLICATION
-                (
-                    assignment_id,
-                    user_id,
-                    contact_number,
-                    availability,
-                    can_travel,
-                    comfortable_with_fuel,
-                    skills_experience,
-                    additional_note,
-                    agreed_to_terms,
-                    status
-                )
-                VALUES
-                (
-                    :assignment_id,
-                    :user_id,
-                    :contact_number,
-                    :availability,
-                    :can_travel,
-                    :comfortable_with_fuel,
-                    :skills_experience,
-                    :additional_note,
-                    :agreed_to_terms,
-                    'Pending'
-                )
-            ";
-
-            $insertStmt = $conn->prepare($insertSql);
-
-            $insertStmt->execute([
-                ":assignment_id" => $assignmentId,
-                ":user_id" => $userId,
-                ":contact_number" => $contactNumber,
-                ":availability" => $availability,
-                ":can_travel" => $canTravel,
-                ":comfortable_with_fuel" => $comfortableWithFuel,
-                ":skills_experience" => $skillsExperience,
-                ":additional_note" => $additionalNote !== "" ? $additionalNote : null,
-                ":agreed_to_terms" => $agreedToTerms
-            ]);
-
-            $success = true;
-        }
-    }
-
-} catch (PDOException $e) {
     $pageError = "Unable to load this assignment. Please try again later.";
+
 }
+
+// Handle application submission.
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    $assignment &&
+    $pageError === ""
+) {
+
+    // Include the assignment ID from the URL.
+    // The controller uses this value when submitting the application.
+    $applicationData = $_POST;
+    $applicationData["assignment_id"] = $assignmentId;
+
+    // Submit through the controller.
+    $result = $applicationController->submitApplication(
+        $applicationData
+    );
+
+    if (!empty($result["success"])) {
+
+        $success = true;
+
+    } else {
+
+        $errors[] = $result["message"] ?? "Unable to submit your application.";
+
+    }
+
+}
+
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -208,7 +123,7 @@ try {
 
 <main class="main-content">
 
-    <?php if (isset($pageError)): ?>
+    <?php if ($pageError !== ""): ?>
 
         <section class="error-page">
             <div class="error-page-icon">
@@ -459,6 +374,11 @@ try {
                 <?php if (!$success): ?>
 
                     <form method="POST" action="apply_assignment.php?assignment_id=<?= (int)$assignmentId ?>">
+                        <input
+                            type="hidden"
+                            name="assignment_id"
+                            value="<?= (int)$assignmentId ?>"
+                        >
 
                         <div class="form-group">
 
