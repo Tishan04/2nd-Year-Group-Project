@@ -23,12 +23,6 @@ try {
     $database = new Database();
     $conn = $database->connect();
 
-    /*
-     * Active disaster cards are created from VOLUNTEER_ASSIGNMENT.
-     * The DISASTER table supplies the disaster information.
-     *
-     * One card = one volunteer assignment.
-     */
     $sql = "
         SELECT
             va.assignment_id,

@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_disaster'])) {
     $disaster_type = $_POST['disaster_type'] ?? '';
     $description   = trim($_POST['description'] ?? '');
     $location      = trim($_POST['location'] ?? '');
-    $district   = $_SESSION['district'] ?? 'Colombo'; 
+    $district   = trim($_POST['district'] ?? '');
     $priority      = $_POST['priority'] ?? '';
     
     if (!empty($title) && !empty($district)) {

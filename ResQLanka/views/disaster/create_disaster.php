@@ -7,6 +7,10 @@ $activePage = "disasters";
 require_once __DIR__ . "/../../config/session.php";
 require_once __DIR__ . "/../../config/database.php";
 
+requireRole(["district_admin", "super_admin"]);
+
+$role = $_SESSION["role"] ?? null;
+$isSuperAdmin = $role === "super_admin";
 $fullName = $_SESSION["name"] ?? "John Doe";
 $tier = $_SESSION["tier"] ?? "Silver";
 $firstName = explode(" ", trim($fullName))[0];
@@ -19,6 +23,7 @@ function escape($value)
         "UTF-8"
     );
 }
+$districts = require __DIR__ . "/../../config/districts.php";
 
 $db = new Database();
 $conn = $db->connect();
@@ -54,10 +59,12 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
                     <h2>Create Disaster Event</h2>
                     <p>Enter the details needed to publish a disaster</p>
                 </div>
+                <?php if(!$isSuperAdmin):?>
                 <div class="admin-badge">
                     <i class="fa-solid fa-location-dot"></i> 
-                    <span><?= escape($adminDistrict) ?> Admin</span>
+                    <span><?= escape($adminDistrict) ?> Admin</span>                 
                 </div>
+                <?php endif ?>
             </div>
         </div>
 
@@ -93,11 +100,24 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
 
                         <div class="form-group">
                             <label><span class="label-num">4.</span>District</label>
+                            <?php if (!$isSuperAdmin) :?>
                             <input 
                                 type="text" 
                                 name="district" 
                                 value="<?= escape($adminDistrict) ?>" 
+                                readonly
                             >
+                            <?php else: ?>
+                            
+                            <select name="district">   
+                                <option value="" disabled selected>Select district</option>
+                                <option value="All">All Districts</option>
+                                <?php foreach ($districts as $district): ?>
+                                    <option value="<?= escape($district) ?>"><?= escape($district) ?> </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php endif; ?>
+                            
                         </div>
 
 

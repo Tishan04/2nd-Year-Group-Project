@@ -27,6 +27,13 @@ function escape($value)
     );
 }
 
+$districts = require __DIR__ . "/../../config/districts.php";
+$selectedDistrict = $_GET["district"] ?? "";
+
+if (!in_array($selectedDistrict, $districts, true)) {
+    $selectedDistrict = "All";
+}
+
 function getDisasterIcon($type)
 {
     $icons = [
@@ -139,7 +146,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 if ($isSuperAdmin) {
-    $ongoingStmt = $conn->query("
+    if ($selectedDistrict !== 'All') {
+    $ongoingStmt = $conn->prepare("
+        SELECT *
+        FROM disaster
+        WHERE status = 'Ongoing' AND district = ?
+        ORDER BY created_at DESC
+    ");
+    $ongoingStmt->execute([$selectedDistrict]);
+    $ongoingDisasters = $ongoingStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $completedStmt = $conn->prepare("
+        SELECT *
+        FROM disaster
+        WHERE status = 'Completed' AND district = ?
+        ORDER BY created_at DESC
+    ");
+    $completedStmt->execute([$selectedDistrict]);
+    $completedDisasters = $completedStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $assignmentStmt = $conn->prepare("
+        SELECT a.*, d.title AS disaster_title, d.disaster_type, d.district
+        FROM volunteer_assignment a
+        JOIN disaster d ON a.disaster_id = d.disaster_id
+        WHERE d.district = ?
+        ORDER BY a.created_at DESC
+    ");
+    $assignmentStmt->execute([$selectedDistrict]);
+    $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
+    
+    }
+    
+    else{
+        $ongoingStmt = $conn->query("
         SELECT *
         FROM disaster
         WHERE status = 'Ongoing'
@@ -162,7 +201,9 @@ if ($isSuperAdmin) {
         ORDER BY a.created_at DESC
     ");
     $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
-} else {
+    }
+} 
+else {
     $ongoingStmt = $conn->prepare("
         SELECT *
         FROM disaster
@@ -277,7 +318,19 @@ if ($isSuperAdmin) {
             </div>
             <div class="tab-filter">
                 <?php if ($isSuperAdmin): ?>
-                    <span>All Districts <i class="fa-solid fa-earth-asia"></i></span>
+                    
+                    <form method="GET" class="filter-bar">
+                        <label>
+                            District
+                            <select name="district" onchange="this.form.submit()" class="custom-select">
+                        <option value="All" <?= $selectedDistrict === 'All' ? 'selected' : '' ?>>All Districts</option>
+                        <?php foreach ($districts as $district): ?>
+                            <option value="<?= escape($district) ?>" <?= $district === $selectedDistrict ? "selected" : "" ?>><?= escape($district) ?> </option>
+                        <?php endforeach; ?>
+                    </select>
+                        </label>
+                    </form>
+                    
                 <?php else: ?>
                     <span><?= escape($adminDistrict) ?> District Only <i class="fa-solid fa-lock"></i></span>
                 <?php endif; ?>
