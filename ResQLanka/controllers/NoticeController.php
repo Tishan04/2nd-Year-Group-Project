@@ -47,9 +47,23 @@ if ($action === "delete") {
     exit();
 }
 
-if ($action !== "create") {
+if (!in_array($action, ["create", "update"], true)) {
     header("Location: " . $managePage);
     exit();
+}
+
+$editing = $action === "update";
+$noticeId = $editing ? (int) ($_POST["notice_id"] ?? 0) : 0;
+
+if ($editing) {
+    if (!$noticeModel->findInDistrict($noticeId, $district)) {
+        $_SESSION["notice_errors"] = ["Notice not found in your district."];
+        header("Location: " . $managePage);
+        exit();
+    }
+
+    // Return to this notice if any of the existing validation checks fail.
+    $createPage .= "?id=" . $noticeId;
 }
 
 $title = trim($_POST["title"] ?? "");
@@ -88,6 +102,7 @@ if ($expiresInput !== "") {
 if (!empty($errors)) {
     $_SESSION["notice_errors"] = $errors;
     $_SESSION["notice_old"] = [
+        "form_id" => $noticeID,
         "title" => $title,
         "message" => $message,
         "notice_type" => $noticeType,
@@ -98,6 +113,23 @@ if (!empty($errors)) {
 }
 
 try {
+    if ($editing) {
+        $updated = $noticeModel->updateInDistrict($noticeId, $district, [
+            "title" => $title,
+            "message" => $message,
+            "notice_type" => $noticeType,
+            "expires_at" => $expiresAt
+        ]);
+
+        if ($updated) {
+            $_SESSION["notice_success"] = ucfirst($noticeType) . " updated.";
+        } else {
+            $_SESSION["notice_errors"] = ["Notice not found in your district."];
+        }
+
+        header("Location: " . $managePage);
+        exit();
+    }
     $noticeModel->create([
         "title" => $title,
         "message" => $message,
@@ -109,7 +141,7 @@ try {
 
     $_SESSION["notice_success"] = ucfirst($noticeType) . " published to registered users in " . $district . ".";
 } catch (PDOException $exception) {
-    $_SESSION["notice_errors"] = ["A database error occurred while publishing the notice."];
+    $_SESSION["notice_errors"] = ["A database error occurred while saving the notice."];
     header("Location: " . $createPage);
     exit();
 }

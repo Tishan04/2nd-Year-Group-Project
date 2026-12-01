@@ -111,15 +111,23 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
                                 <?php endif; ?>
                                 <h3><?= escape($notice["title"]) ?></h3>
                             </div>
-                            <form method="POST" action="../../controllers/NoticeController.php" class="inline-form"
-                                  onsubmit="return confirm('Remove this notice? Registered users will no longer see it.');">
-                                <input type="hidden" name="csrf_token" value="<?= escape(csrfToken()) ?>">
-                                <input type="hidden" name="action" value="delete">
-                                <input type="hidden" name="notice_id" value="<?= (int) $notice["notice_id"] ?>">
-                                <button type="submit" class="btn-outline-red">
+                            <div class="notice-actions">
+                                <a class="btn-outline-blue"
+                                    href="create_notice.php?id=<?= (int) $notice["notice_id"] ?>">
+                                    <i class="fa-solid fa-pen"></i> Edit
+                                </a>
+
+                                <form method="POST" action="../../controllers/NoticeController.php"
+                                    class="inline-form" onsubmit="return confirm('Remove this notice? Registered users will no longer see it.');">
+                                    <input type="hidden" name="csrf_token" value="<?= escape(csrfToken()) ?>">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="notice_id" value="<?= (int) $notice["notice_id"] ?>">
+
+                                    <button type="submit" class="btn-outline-red">
                                     <i class="fa-solid fa-trash"></i> Remove
-                                </button>
-                            </form>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                         <p><?= nl2br(escape($notice["message"])) ?></p>
                         <p class="notice-meta">

@@ -79,6 +79,47 @@ class Notice
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function findInDistrict($noticeId, $district)
+{
+    $stmt = $this->conn->prepare("
+        SELECT title, message, notice_type, expires_at
+        FROM notices
+        WHERE notice_id = :id
+          AND scope = 'district'
+          AND district = :district
+    ");
+
+    $stmt->execute(["id" => $noticeId, "district" => $district]);
+    return $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+public function updateInDistrict($noticeId, $district, $data)
+{
+    $stmt = $this->conn->prepare("
+        UPDATE notices
+        SET title = :title,
+            message = :message,
+            notice_type = :notice_type,
+            expires_at = :expires_at
+        WHERE notice_id = :id
+          AND scope = 'district'
+          AND district = :district
+    ");
+
+    $stmt->execute([
+        "id" => $noticeId,
+        "district" => $district,
+        "title" => $data["title"],
+        "message" => $data["message"],
+        "notice_type" => $data["notice_type"],
+        "expires_at" => $data["expires_at"]
+    ]);
+
+    // Saving identical values is also a successful edit if the notice exists.
+    return $stmt->rowCount() > 0
+        || $this->findInDistrict($noticeId, $district) !== false;
+}
+
     public function deleteInDistrict($noticeId, $district)
     {
         $query = "

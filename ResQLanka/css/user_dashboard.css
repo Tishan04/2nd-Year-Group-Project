@@ -683,3 +683,13 @@
         flex-direction:row;
     }
 }
+
+/* Allow the text column beside the alert icon to shrink and wrap. */
+.alerts-panel .alert-content {
+    min-width: 0;
+}
+
+.alerts-panel .alert-content h3,
+.alerts-panel .alert-content p {
+    overflow-wrap: anywhere;
+}
