@@ -3,19 +3,22 @@ require_once __DIR__ . "/../../config/session.php";
 requireRole(["district_admin"]);
 
 require_once __DIR__ . "/../../config/database.php";
+require_once __DIR__ . "/../../models/VolunteerApplication.php";
 
 $pageTitle = "Manage Volunteers | ResQ Lanka";
 $pageCSS = "../../css/manage_volunteers.css";
 $activePage = "volunteers";
 
 // Always submit actions and return to the real Manage Users page.
-$manageUsersUrl = "/2nd-Year-Group-Project-git/ResQLanka/views/users/manage_users.php";
+// Use the current PHP page URL instead of a hardcoded project path.
+$manageUsersUrl = $_SERVER["SCRIPT_NAME"];
 
 $district = trim($_SESSION["district"] ?? "");
 $adminId = (int)($_SESSION["user_id"] ?? 0);
 
 $database = new Database();
 $conn = $database->connect();
+$applicationModel = new VolunteerApplication();
 
 function escape($value): string
 {
@@ -32,99 +35,99 @@ $messageType = "success";
 
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
     $postedToken = $_POST["csrf_token"] ?? "";
 
     if (!hash_equals($csrfToken, $postedToken)) {
+
         $message = "Your session verification failed. Please refresh the page and try again.";
         $messageType = "error";
+
     } elseif ($district === "") {
+
         $message = "Your district could not be identified from your login session.";
         $messageType = "error";
+
     } else {
+
         $action = $_POST["action"] ?? "";
-        $applicationId = filter_input(INPUT_POST, "application_id", FILTER_VALIDATE_INT);
+
+        $applicationId = filter_var(
+            $_POST["application_id"] ?? null,
+            FILTER_VALIDATE_INT
+        );
 
         if (!$applicationId || $applicationId < 1) {
+
             $message = "Invalid application selected.";
             $messageType = "error";
+
         } else {
+
             try {
+
                 if ($action === "review_application") {
+
                     $decision = $_POST["decision"] ?? "";
 
                     if (!in_array($decision, ["approve", "reject"], true)) {
                         throw new RuntimeException("Invalid review decision.");
                     }
 
-                    $newStatus = ($decision === "approve") ? "Approved" : "Rejected";
+                    $newStatus = ($decision === "approve")
+                        ? "Approved"
+                        : "Rejected";
 
-                    $updateSql = "
-                        UPDATE volunteer_application app
-                        INNER JOIN users u
-                            ON app.user_id = u.user_id
-                        INNER JOIN volunteer_assignment va
-                            ON app.assignment_id = va.assignment_id
-                        SET app.status = :new_status
-                        WHERE app.application_id = :application_id
-                          AND app.status = 'Pending'
-                          AND LOWER(TRIM(u.district)) = LOWER(TRIM(:district))
-                    ";
+                    // Use the model to review the application.
+                    $applicationModel->reviewApplication(
+                        $applicationId,
+                        $newStatus,
+                        $district
+                    );
 
-                    $updateStmt = $conn->prepare($updateSql);
-                    $updateStmt->execute([
-                        ":new_status" => $newStatus,
-                        ":application_id" => $applicationId,
-                        ":district" => $district
-                    ]);
-
-                    if ($updateStmt->rowCount() > 0) {
-                        $message = ($decision === "approve")
-                            ? "Application approved. The volunteer is now marked as Assigned."
-                            : "Application declined successfully.";
-                    } else {
-                        $message = "The pending application was not found in your district, or it has already been reviewed.";
-                        $messageType = "error";
-                    }
+                    $message = ($decision === "approve")
+                        ? "Application approved successfully. The volunteer is now Assigned."
+                        : "Application declined successfully.";
 
                 } elseif ($action === "mark_completed") {
-                    $completeSql = "
-                        UPDATE volunteer_application app
-                        INNER JOIN users u
-                            ON app.user_id = u.user_id
-                        SET app.status = 'Completed'
-                        WHERE app.application_id = :application_id
-                          AND app.status IN ('Approved', 'In Progress')
-                          AND LOWER(TRIM(u.district)) = LOWER(TRIM(:district))
-                    ";
 
-                    $completeStmt = $conn->prepare($completeSql);
-                    $completeStmt->execute([
-                        ":application_id" => $applicationId,
-                        ":district" => $district
-                    ]);
+                    // Use the model to complete the application.
+                    $applicationModel->markApplicationCompleted(
+                        $applicationId,
+                        $district
+                    );
 
-                    if ($completeStmt->rowCount() > 0) {
-                        $message = "Assignment marked as completed. The volunteer's completed assignment count has increased.";
-                    } else {
-                        $message = "No active approved assignment was found for this volunteer.";
-                        $messageType = "error";
-                    }
+                    $message = "Assignment marked as completed successfully. The completed assignment count has increased.";
 
                 } else {
-                    $message = "Unknown action.";
-                    $messageType = "error";
+
+                    throw new RuntimeException("Unknown action.");
+
                 }
+            } catch (PDOException $e) {
+
+                error_log("Volunteer management database error: " . $e->getMessage());
+
+                $message = "A database error occurred. Please try again.";
+                $messageType = "error";
 
             } catch (RuntimeException $e) {
+
                 $message = $e->getMessage();
                 $messageType = "error";
-            } catch (PDOException $e) {
-                $message = "Unable to update the application. Please check the database structure and try again.";
+
+            } catch (Throwable $e) {
+
+                error_log("Volunteer management error: " . $e->getMessage());
+
+                $message = "Unable to update the application. Please try again.";
                 $messageType = "error";
+
             }
         }
     }
 }
+
 
 /* Keep POST requests from being repeated when the page is refreshed. */
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
@@ -292,7 +295,9 @@ if ($district === "") {
                 ON app.user_id = u.user_id
             INNER JOIN volunteer_assignment va
                 ON app.assignment_id = va.assignment_id
-            WHERE LOWER(TRIM(u.district)) = LOWER(TRIM(:district))
+            INNER JOIN disaster d
+                ON d.disaster_id = va.disaster_id    
+            WHERE LOWER(TRIM(d.district)) = LOWER(TRIM(:district))
               AND u.role = 'registered_user'
             ORDER BY app.applied_at DESC, app.application_id DESC
             LIMIT 8
@@ -609,7 +614,7 @@ include __DIR__ . "/../layouts/navbar.php";
                 <div><span>Assignment</span><strong id="appAssignment">-</strong></div>
                 <div><span>Preferred Role</span><strong id="appRole">-</strong></div>
                 <div><span>Availability</span><strong id="appAvailability">-</strong></div>
-                <div><span>Can Travel?</span><strong id="appTravel">-</strong></div>
+                <div><span>Can Travel?</span><strong id="appTravel">-</strong><span id="appTravelSuitability" class="travel-match-badge"></span></div>
                 <div><span>Comfortable with Fuel?</span><strong id="appFuel">-</strong></div>
                 <div><span>Application Date</span><strong id="appDate">-</strong></div>
                 <div class="full-width"><span>Skills and Experience</span><p id="appSkills">-</p></div>
@@ -684,6 +689,28 @@ function openApplicationReview(button) {
     setText("appRole", app.assignment_category);
     setText("appAvailability", app.availability);
     setText("appTravel", app.can_travel);
+    const requirements = String(app.volunteer_requirements || "")
+      .split(",")
+      .map(item => item.trim());
+    const travelRequired = requirements.includes(
+    "Able to travel to location"
+    );
+    const travelAnswer = String(app.can_travel || "")
+      .trim()
+      .toLowerCase();
+    const travelResult = document.getElementById("appTravelSuitability");
+    if (!travelRequired) {
+      travelResult.textContent = "Not Required";
+      travelResult.className = "travel-match-badge not-required";
+
+    } else if (travelAnswer === "yes") {
+      travelResult.textContent = "Suitable";
+      travelResult.className = "travel-match-badge suitable";
+
+    } else {
+      travelResult.textContent = "Not Suitable";
+      travelResult.className = "travel-match-badge not-suitable";
+    }
     setText("appFuel", app.comfortable_with_fuel);
     setText("appDate", app.applied_at);
     setText("appSkills", app.skills_experience);
