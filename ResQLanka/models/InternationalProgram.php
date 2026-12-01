@@ -38,6 +38,42 @@ class InternationalProgram
         return $stmt->fetchAll();
     }
 
+    public function volunteerDetails(int $userId): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT points, tier FROM users
+             WHERE user_id = ? AND role = 'registered_user' AND status = 'active'"
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetch() ?: null;
+    }
+
+    public function eligibility(array $program, ?array $volunteer): array
+    {
+        if (!$volunteer) {
+            return ["An active volunteer account is required."];
+        }
+
+        $tiers = ["Bronze" => 0, "Silver" => 1, "Gold" => 2, "Platinum" => 3];
+        $reasons = [];
+
+        if ($program["status"] !== "Open" || $program["application_deadline"] < date("Y-m-d")) {
+            $reasons[] = "Applications are closed.";
+        }
+
+        if ((int) $volunteer["points"] < (int) $program["minimum_points"]) {
+            $reasons[] = "You need " . ((int) $program["minimum_points"] - (int) $volunteer["points"]) . " more points.";
+        }
+
+        $currentTier = $tiers[$volunteer["tier"]] ?? -1;
+        $requiredTier = $tiers[$program["minimum_tier"]] ?? 4;
+        if ($currentTier < $requiredTier) {
+            $reasons[] = $program["minimum_tier"] . " tier or above is required.";
+        }
+
+        return $reasons;
+    }
+
     public function find(int $id): ?array
     {
         $stmt = $this->conn->prepare("SELECT * FROM international_programs WHERE program_id = ?");

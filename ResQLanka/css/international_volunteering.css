@@ -558,3 +558,15 @@
 .accepted-status b {
     color: #159766;
 }
+
+.opportunity-details .eligibility-status {
+    font-weight: 600;
+}
+
+.eligibility-status.eligible {
+    color: #159766;
+}
+
+.eligibility-status.not-eligible {
+    color: #d78314;
+}

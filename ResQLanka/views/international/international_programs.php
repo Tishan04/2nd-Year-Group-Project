@@ -9,6 +9,7 @@ require_once __DIR__ . "/../../models/InternationalProgram.php";
 
 $model = new InternationalProgram();
 $programs = $model->openPrograms();
+$volunteer = $model->volunteerDetails((int) $_SESSION["user_id"]);
 $applications = $model->applications((int) $_SESSION["user_id"]);
 $countries = array_unique(array_column($programs, "country"));
 $categories = array_unique(array_column($programs, "category"));
@@ -41,6 +42,9 @@ include __DIR__ . "/../layouts/navbar.php";
                     <span class="section-label">GLOBAL OPPORTUNITIES</span>
                     <h2>International Volunteering</h2>
                     <p>Explore available volunteer opportunities abroad. Online applications will be available soon.</p>
+                    <?php if ($volunteer): ?>
+                        <p>Your points: <strong><?= (int) $volunteer["points"] ?></strong> &nbsp; | &nbsp; Your tier: <strong><?= programE($volunteer["tier"]) ?></strong></p>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -93,6 +97,7 @@ include __DIR__ . "/../layouts/navbar.php";
             <div class="international-grid">
                 <section class="opportunities-list" id="program-list">
                     <?php foreach ($programs as $program): ?>
+                        <?php $reasons = $model->eligibility($program, $volunteer); ?>
                         <article class="opportunity-card opportunity-blue"
                             data-country="<?= programE($program["country"]) ?>"
                             data-category="<?= programE($program["category"]) ?>"
@@ -110,10 +115,20 @@ include __DIR__ . "/../layouts/navbar.php";
                                     <span><?= programE($program["category"]) ?></span>
                                 </div>
                                 <p><?= programE($program["description"]) ?></p>
+                                <p class="eligibility-status <?= $reasons ? "not-eligible" : "eligible" ?>">
+                                    <?= $reasons ? "Not eligible" : "Eligible" ?>
+                                </p>
+                                <?php foreach ($reasons as $reason): ?>
+                                    <p><?= programE($reason) ?></p>
+                                <?php endforeach; ?>
                             </div>
                             <div class="opportunity-actions">
-                                <button class="primary-action" disabled>Download Form</button>
-                                <button class="secondary-action" disabled>Upload Form</button>
+                                <?php if (!$reasons): ?>
+                                    <a class="primary-action" href="download_form.php?id=<?= (int) $program["program_id"] ?>">Download Form</a>
+                                    <button class="secondary-action" disabled>Upload Form</button>
+                                <?php else: ?>
+                                    <button class="secondary-action" disabled>Not Eligible</button>
+                                <?php endif; ?>
                             </div>
                         </article>
                     <?php endforeach; ?>
