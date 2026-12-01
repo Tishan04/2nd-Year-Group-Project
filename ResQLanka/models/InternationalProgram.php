@@ -30,7 +30,7 @@ class InternationalProgram
     public function applications(int $userId): array
     {
         $stmt = $this->conn->prepare(
-            "SELECT a.status, p.title FROM international_applications a
+            "SELECT a.status, a.program_id, a.review_notes, p.title FROM international_applications a
              JOIN international_programs p ON p.program_id = a.program_id
              WHERE a.user_id = ? ORDER BY a.submitted_at DESC"
         );

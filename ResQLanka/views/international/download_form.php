@@ -58,7 +58,7 @@ header("X-Content-Type-Options: nosniff");
         <p><strong>Duration:</strong> <?= formE($program["duration"]) ?></p>
         <p><strong>Application deadline:</strong> <?= formE($program["application_deadline"]) ?></p>
     </div>
-    <p class="instructions">Complete the fields below and print or save the completed form as a PDF. Application uploads will be available soon.</p>
+    <p class="instructions">Complete the fields below and print or save the completed form as a PDF. Upload the saved PDF through the international volunteering page.</p>
     <h2>Personal Details</h2>
     <label>Full Name <input type="text"></label>
     <label>Email Address <input type="email"></label>
