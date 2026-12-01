@@ -11,6 +11,9 @@ $model = new InternationalProgram();
 $programs = $model->openPrograms();
 $volunteer = $model->volunteerDetails((int) $_SESSION["user_id"]);
 $applications = $model->applications((int) $_SESSION["user_id"]);
+$applied = array_column($applications, "status", "program_id");
+$message = $_SESSION["application_message"] ?? "";
+unset($_SESSION["application_message"]);
 $countries = array_unique(array_column($programs, "country"));
 $categories = array_unique(array_column($programs, "category"));
 sort($countries);
@@ -41,13 +44,14 @@ include __DIR__ . "/../layouts/navbar.php";
                 <div>
                     <span class="section-label">GLOBAL OPPORTUNITIES</span>
                     <h2>International Volunteering</h2>
-                    <p>Explore available volunteer opportunities abroad. Online applications will be available soon.</p>
+                    <p>Explore available volunteer opportunities abroad and submit your application.</p>
                     <?php if ($volunteer): ?>
                         <p>Your points: <strong><?= (int) $volunteer["points"] ?></strong> &nbsp; | &nbsp; Your tier: <strong><?= programE($volunteer["tier"]) ?></strong></p>
                     <?php endif; ?>
                 </div>
             </div>
 
+            <?php if ($message): ?><p class="program-empty"><?= programE($message) ?></p><?php endif; ?>
             <section class="international-stats">
                 <article class="international-stat stat-blue">
                     <div class="international-stat-icon"><i class="fa-solid fa-earth-asia"></i></div>
@@ -123,9 +127,11 @@ include __DIR__ . "/../layouts/navbar.php";
                                 <?php endforeach; ?>
                             </div>
                             <div class="opportunity-actions">
-                                <?php if (!$reasons): ?>
+                                <?php if (isset($applied[$program["program_id"]])): ?>
+                                    <span class="secondary-action"><?= programE($applied[$program["program_id"]]) ?></span>
+                                <?php elseif (!$reasons): ?>
                                     <a class="primary-action" href="download_form.php?id=<?= (int) $program["program_id"] ?>">Download Form</a>
-                                    <button class="secondary-action" disabled>Upload Form</button>
+                                    <a class="secondary-action" href="upload_form.php?id=<?= (int) $program["program_id"] ?>">Upload Form</a>
                                 <?php else: ?>
                                     <button class="secondary-action" disabled>Not Eligible</button>
                                 <?php endif; ?>
@@ -156,6 +162,7 @@ include __DIR__ . "/../layouts/navbar.php";
                             <div class="application-status <?= programE(strtolower($application["status"])) ?>-status">
                                 <strong><?= programE($application["title"]) ?></strong>
                                 <span>Status: <b><?= programE($application["status"]) ?></b></span>
+                                <?php if ($application["review_notes"]): ?><span><?= programE($application["review_notes"]) ?></span><?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                         <?php if (!$applications): ?>

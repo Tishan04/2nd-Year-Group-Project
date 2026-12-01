@@ -34,9 +34,10 @@ include __DIR__ . "/../layouts/navbar.php";
                 <h2>Manage International Programmes</h2>
                 <p>Create, edit and close international volunteer opportunities.</p>
             </div>
+            <div class="hero-actions"><a class="secondary-btn" href="review_applications.php">Applications</a>
             <a class="primary-btn" href="program_form.php">
                 <i class="fa-solid fa-plus"></i> Add Programme
-            </a>
+            </a></div>
         </section>
 
         <?php if ($message): ?><div class="notice"><?= programE($message) ?></div><?php endif; ?>
