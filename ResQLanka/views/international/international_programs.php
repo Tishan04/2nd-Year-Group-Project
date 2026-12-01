@@ -124,7 +124,7 @@ include __DIR__ . "/../layouts/navbar.php";
                             </div>
                             <div class="opportunity-actions">
                                 <?php if (!$reasons): ?>
-                                    <button class="primary-action" disabled>Download Form</button>
+                                    <a class="primary-action" href="download_form.php?id=<?= (int) $program["program_id"] ?>">Download Form</a>
                                     <button class="secondary-action" disabled>Upload Form</button>
                                 <?php else: ?>
                                     <button class="secondary-action" disabled>Not Eligible</button>
