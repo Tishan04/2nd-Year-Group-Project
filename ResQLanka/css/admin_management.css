@@ -488,3 +488,35 @@
     color: #475569;
     cursor: not-allowed;
 }
+
+/* Let long notice titles and messages wrap inside the admin card. */
+.notice-item h3,
+.notice-item p {
+    overflow-wrap: anywhere;
+}
+
+.notice-top {
+    flex-wrap: wrap;
+}
+
+.notice-top > div:first-child {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+/* Keep Edit and Remove together on the right. */
+.notice-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.notice-actions .inline-form {
+    display: flex;
+    margin: 0;
+}
+
+.notice-actions a {
+    text-decoration: none;
+}

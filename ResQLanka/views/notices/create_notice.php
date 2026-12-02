@@ -15,7 +15,44 @@ function escape($value)
 }
 
 $errors = $_SESSION["notice_errors"] ?? [];
-$old = $_SESSION["notice_old"] ?? [];
+$editing = isset($_GET["id"]);
+$noticeId = $editing ? (int) $_GET["id"] : 0;
+$old = [];
+
+if ($editing) {
+    require_once __DIR__ . "/../../models/Notice.php";
+    require_once __DIR__ . "/../../models/DistrictAdmin.php";
+
+    $account = (new DistrictAdmin())->getById($_SESSION["user_id"]);
+
+    if (!$account || $account["status"] !== "active") {
+        header("Location: ../../controllers/AuthController.php?action=logout");
+        exit();
+    }
+
+    $_SESSION["district"] = $account["district"];
+    $old = (new Notice())->findInDistrict($noticeId, $account["district"]);
+
+    if (!$old) {
+        $_SESSION["notice_errors"] = ["Notice not found in your district."];
+        header("Location: manage_notices.php");
+        exit();
+    }
+
+    // Convert the database timestamp to the format used by datetime-local.
+    $old["expires_at"] = str_replace(
+        " ", "T", substr($old["expires_at"] ?? "", 0, 16)
+    );
+
+    $pageTitle = "Edit Notice | ResQ Lanka";
+}
+
+// Restore what the admin typed if validation sent them back to this form.
+if (isset($_SESSION["notice_old"])
+    && ($_SESSION["notice_old"]["form_id"] ?? 0) === $noticeId) {
+    $old = $_SESSION["notice_old"];
+}
+
 unset($_SESSION["notice_errors"], $_SESSION["notice_old"]);
 
 include __DIR__ . "/../layouts/header.php";
@@ -33,7 +70,7 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
 
         <div class="page-header-actions">
             <div class="page-heading">
-                <h2>Publish a Notice or Alert</h2>
+                <h2><?= $editing ? "Edit" : "Publish" ?> a Notice or Alert</h2>
                 <p>It will appear on the dashboard of registered users in <?= escape($_SESSION["district"] ?? "your district") ?> District</p>
             </div>
             <a href="manage_notices.php" class="btn-secondary">
@@ -51,7 +88,11 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
 
         <form method="POST" action="../../controllers/NoticeController.php" class="form-grid" novalidate>
             <input type="hidden" name="csrf_token" value="<?= escape(csrfToken()) ?>">
-            <input type="hidden" name="action" value="create">
+            <input type="hidden" name="action" value="<?= $editing ? "update" : "create" ?>">
+
+            <?php if ($editing): ?>
+                <input type="hidden" name="notice_id" value="<?= $noticeId ?>">
+            <?php endif; ?>
 
             <div class="field full">
                 <label for="title">Title</label>
@@ -93,7 +134,7 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
             <div class="form-actions">
                 <a href="manage_notices.php" class="btn-secondary">Cancel</a>
                 <button type="submit" class="btn-primary">
-                    <i class="fa-solid fa-paper-plane"></i> Publish
+                    <i class="fa-solid fa-check"></i> <?= $editing ? "Save changes" : "Publish" ?>
                 </button>
             </div>
         </form>
