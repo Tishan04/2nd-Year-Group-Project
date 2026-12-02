@@ -125,20 +125,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
-
+// DELETE DISASTER HANDLER (Only allows deleting Ongoing disasters)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_disaster') {
     $disasterId = $_POST['disaster_id'] ?? null;
     
     if ($disasterId) {
         if ($isSuperAdmin) {
-            $stmtDelete = $conn->prepare("DELETE FROM disaster WHERE disaster_id = ?");
+            $stmtDelete = $conn->prepare("DELETE FROM disaster WHERE disaster_id = ? AND status = 'Ongoing'");
             $stmtDelete->execute([$disasterId]);
         } else {
-            $stmtDelete = $conn->prepare("DELETE FROM disaster WHERE disaster_id = ? AND district = ?");
+            $stmtDelete = $conn->prepare("DELETE FROM disaster WHERE disaster_id = ? AND district = ? AND status = 'Ongoing'");
             $stmtDelete->execute([$disasterId, $adminDistrict]);
         }
 
-        
         if ($stmtDelete->rowCount() > 0) {
             $stmtHistoryDelete = $conn->prepare("
                 UPDATE disaster_history
@@ -155,63 +154,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 if ($isSuperAdmin) {
     if ($selectedDistrict !== 'All') {
-    $ongoingStmt = $conn->prepare("
-        SELECT *
-        FROM disaster
-        WHERE status = 'Ongoing' AND district = ?
-        ORDER BY created_at DESC
-    ");
-    $ongoingStmt->execute([$selectedDistrict]);
-    $ongoingDisasters = $ongoingStmt->fetchAll(PDO::FETCH_ASSOC);
+        $ongoingStmt = $conn->prepare("
+            SELECT *
+            FROM disaster
+            WHERE status = 'Ongoing' AND district = ?
+            ORDER BY created_at DESC
+        ");
+        $ongoingStmt->execute([$selectedDistrict]);
+        $ongoingDisasters = $ongoingStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    $completedStmt = $conn->prepare("
-        SELECT *
-        FROM disaster
-        WHERE status = 'Completed' AND district = ?
-        ORDER BY created_at DESC
-    ");
-    $completedStmt->execute([$selectedDistrict]);
-    $completedDisasters = $completedStmt->fetchAll(PDO::FETCH_ASSOC);
+        $completedStmt = $conn->prepare("
+            SELECT *
+            FROM disaster
+            WHERE status = 'Completed' AND district = ?
+            ORDER BY created_at DESC
+        ");
+        $completedStmt->execute([$selectedDistrict]);
+        $completedDisasters = $completedStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    $assignmentStmt = $conn->prepare("
-        SELECT a.*, d.title AS disaster_title, d.disaster_type, d.district
-        FROM volunteer_assignment a
-        JOIN disaster d ON a.disaster_id = d.disaster_id
-        WHERE d.district = ?
-        ORDER BY a.created_at DESC
-    ");
-    $assignmentStmt->execute([$selectedDistrict]);
-    $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
-    
-    }
-    
-    else{
+        $assignmentStmt = $conn->prepare("
+            SELECT a.*, d.title AS disaster_title, d.disaster_type, d.district
+            FROM volunteer_assignment a
+            JOIN disaster d ON a.disaster_id = d.disaster_id
+            WHERE d.district = ?
+            ORDER BY a.created_at DESC
+        ");
+        $assignmentStmt->execute([$selectedDistrict]);
+        $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
+    } else {
         $ongoingStmt = $conn->query("
-        SELECT *
-        FROM disaster
-        WHERE status = 'Ongoing'
-        ORDER BY created_at DESC
-    ");
-    $ongoingDisasters = $ongoingStmt->fetchAll(PDO::FETCH_ASSOC);
+            SELECT *
+            FROM disaster
+            WHERE status = 'Ongoing'
+            ORDER BY created_at DESC
+        ");
+        $ongoingDisasters = $ongoingStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    $completedStmt = $conn->query("
-        SELECT *
-        FROM disaster
-        WHERE status = 'Completed'
-        ORDER BY created_at DESC
-    ");
-    $completedDisasters = $completedStmt->fetchAll(PDO::FETCH_ASSOC);
+        $completedStmt = $conn->query("
+            SELECT *
+            FROM disaster
+            WHERE status = 'Completed'
+            ORDER BY created_at DESC
+        ");
+        $completedDisasters = $completedStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    $assignmentStmt = $conn->query("
-        SELECT a.*, d.title AS disaster_title, d.disaster_type, d.district
-        FROM volunteer_assignment a
-        JOIN disaster d ON a.disaster_id = d.disaster_id
-        ORDER BY a.created_at DESC
-    ");
-    $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
+        $assignmentStmt = $conn->query("
+            SELECT a.*, d.title AS disaster_title, d.disaster_type, d.district
+            FROM volunteer_assignment a
+            JOIN disaster d ON a.disaster_id = d.disaster_id
+            ORDER BY a.created_at DESC
+        ");
+        $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
     }
-} 
-else {
+} else {
     $ongoingStmt = $conn->prepare("
         SELECT *
         FROM disaster
@@ -240,7 +235,6 @@ else {
     $assignmentStmt->execute([$adminDistrict]);
     $assignment = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
 }
-
 
 include __DIR__ . "/../layouts/header.php";
 include __DIR__ . "/../layouts/navbar.php";
@@ -282,14 +276,11 @@ if ($isSuperAdmin) {
                 href="disaster_history.php"
                 class="btn-history"
             >
-            </i> Disaster History Report
+            <i class="fa-solid fa-clock-rotate-left"></i> Disaster History Report
             </a>
             </div>
-            
-           
         </div>
 
-      
         <div class="summary-cards">
             <div class="summary-card active-card">
                 <div class="card-icon blue-icon"><i class="fa-solid fa-bell"></i></div>
@@ -314,7 +305,7 @@ if ($isSuperAdmin) {
             </div>
 
             <div class="summary-card assignment-card">
-                <div class="card-icon orange-icon"><i class="fa-solid fa-clipboard-list"></i></i></div>
+                <div class="card-icon orange-icon"><i class="fa-solid fa-clipboard-list"></i></div>
                 <div class="card-data">
                     <h2><?= count($assignment) ?></h2>
                     <div class="card-text">
@@ -333,19 +324,17 @@ if ($isSuperAdmin) {
             </div>
             <div class="tab-filter">
                 <?php if ($isSuperAdmin): ?>
-                    
                     <form method="GET" class="filter-bar">
                         <label>
                             District
                             <select name="district" onchange="this.form.submit()" class="custom-select">
-                        <option value="All" <?= $selectedDistrict === 'All' ? 'selected' : '' ?>>All Districts</option>
-                        <?php foreach ($districts as $district): ?>
-                            <option value="<?= escape($district) ?>" <?= $district === $selectedDistrict ? "selected" : "" ?>><?= escape($district) ?> </option>
-                        <?php endforeach; ?>
-                    </select>
+                                <option value="All" <?= $selectedDistrict === 'All' ? 'selected' : '' ?>>All Districts</option>
+                                <?php foreach ($districts as $district): ?>
+                                    <option value="<?= escape($district) ?>" <?= $district === $selectedDistrict ? "selected" : "" ?>><?= escape($district) ?> </option>
+                                <?php endforeach; ?>
+                            </select>
                         </label>
                     </form>
-                    
                 <?php else: ?>
                     <span><?= escape($adminDistrict) ?> District Only <i class="fa-solid fa-lock"></i></span>
                 <?php endif; ?>
@@ -477,7 +466,6 @@ if ($isSuperAdmin) {
                                 <div class="date-cell">
                                     <i class="fa-regular fa-calendar-days"></i>
                                     <div>
-                                        
                                         <span><?= escape($resolvedDate ?? '') ?></span>
                                         <span class="time-sub"><?= escape($resolvedTime ?? '') ?></span>
                                     </div>
@@ -492,19 +480,13 @@ if ($isSuperAdmin) {
                                 </span>
                             </td>
                             <td>
-                                 <a 
+                                <div class="action-buttons">
+                                    <a 
                                     href="view_disaster.php?id=<?= escape($disaster['disaster_id'])?>"
                                     class="btn-outline-blue"
                                     >View Details</a>
-                                <form method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this disaster? This action cannot be undone.');">
-                                        <input type="hidden" name="action" value="delete_disaster">
-                                        <input type="hidden" name="disaster_id" value="<?= $disaster['disaster_id'] ?>">
-                                        <button type="submit" style="color: #ef4444; border: 1px solid #ffffff; background-color: #ffffff; border-radius: 4px; padding: 6px 10px; cursor: pointer; margin-left: 5px;" title="Delete">
-                                            <i class="fa-solid fa-trash-can"></i>
-                                        </button>
-                                    </form>
+                                </div>
                             </td>
-                            
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
