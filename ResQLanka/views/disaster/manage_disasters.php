@@ -64,20 +64,18 @@ function getPriorityClass($priority)
 $db = new Database();
 $conn = $db->connect();
 
+// MARK AS COMPLETED HANDLER
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'mark_completed') {
     $disasterId = $_POST['disaster_id'] ?? null;
     
     if ($disasterId) {
-        
         $stmtSelect = $conn->prepare("SELECT created_at FROM disaster WHERE disaster_id = ?");
         $stmtSelect->execute([$disasterId]);
         $disasterData = $stmtSelect->fetch(PDO::FETCH_ASSOC);
         
         if ($disasterData) {
-           
             $start = new DateTime($disasterData['created_at']);
             $end = new DateTime(); 
-            
             $interval = $start->diff($end);
 
             if ($interval->days > 0) {
@@ -87,46 +85,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 }
             } else {
                 $hours = $interval->h;
-                if ($hours > 0) {
-                    $durationStr = $hours . ' hour' . ($hours > 1 ? 's' : '');
-                } else {
-                    $durationStr = max(1, $interval->i) . ' mins'; 
-                }
+                $durationStr = ($hours > 0) ? ($hours . ' hour' . ($hours > 1 ? 's' : '')) : (max(1, $interval->i) . ' mins');
             }
             
             if ($isSuperAdmin) {
                 $stmtUpdate = $conn->prepare("
                     UPDATE disaster
-                    SET status = 'Completed',
-                        resolved_at = CURRENT_TIMESTAMP,
-                        duration = ?
+                    SET status = 'Completed', resolved_at = CURRENT_TIMESTAMP, duration = ?
                     WHERE disaster_id = ?
                 ");
                 $stmtUpdate->execute([$durationStr, $disasterId]);
             } else {
                 $stmtUpdate = $conn->prepare("
                     UPDATE disaster
-                    SET status = 'Completed',
-                        resolved_at = CURRENT_TIMESTAMP,
-                        duration = ?
+                    SET status = 'Completed', resolved_at = CURRENT_TIMESTAMP, duration = ?
                     WHERE disaster_id = ? AND district = ?
                 ");
                 $stmtUpdate->execute([$durationStr, $disasterId, $adminDistrict]);
             }
 
             if ($stmtUpdate->rowCount() > 0) {
+                // Update volunteer assignments
                 $stmtUpdateAssignment = $conn->prepare("
-                    UPDATE volunteer_assignment
-                    SET status = 'Completed'
-                    WHERE disaster_id = ?
+                    UPDATE volunteer_assignment SET status = 'Completed' WHERE disaster_id = ?
                 ");
                 $stmtUpdateAssignment->execute([$disasterId]);
+
+                // Sync completion to disaster_history
+                $stmtHistory = $conn->prepare("
+                    UPDATE disaster_history
+                    SET status = 'Completed', resolved_at = CURRENT_TIMESTAMP, duration = ?
+                    WHERE disaster_id = ?
+                ");
+                $stmtHistory->execute([$durationStr, $disasterId]);
             }
         }
         header("Location: " . $_SERVER['PHP_SELF']);
         exit();
     }
 }
+
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_disaster') {
     $disasterId = $_POST['disaster_id'] ?? null;
@@ -138,6 +136,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         } else {
             $stmtDelete = $conn->prepare("DELETE FROM disaster WHERE disaster_id = ? AND district = ?");
             $stmtDelete->execute([$disasterId, $adminDistrict]);
+        }
+
+        
+        if ($stmtDelete->rowCount() > 0) {
+            $stmtHistoryDelete = $conn->prepare("
+                UPDATE disaster_history
+                SET status = 'Deleted', deleted_at = CURRENT_TIMESTAMP
+                WHERE disaster_id = ?
+            ");
+            $stmtHistoryDelete->execute([$disasterId]);
         }
         
         header("Location: " . $_SERVER['PHP_SELF']);
@@ -268,6 +276,13 @@ if ($isSuperAdmin) {
                 class="btn-primary"
             >
             <i class="fa-solid fa-plus"></i> Create Disaster Assignment Request
+            </a>
+
+            <a 
+                href="disaster_history.php"
+                class="btn-history"
+            >
+            </i> Disaster History Report
             </a>
             </div>
             
