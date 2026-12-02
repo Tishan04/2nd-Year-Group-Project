@@ -114,10 +114,32 @@ class FuelStation
             throw new InvalidArgumentException("Invalid fuel vote.");
         }
 
-        $periodStart = $this->periodStart();
         $this->conn->beginTransaction();
 
         try {
+            // Serialize votes for this station while reconciling browser and account votes.
+            $lock = $this->conn->prepare("SELECT station_id FROM fuel_stations WHERE station_id = :station_id AND is_active = 1 FOR UPDATE");
+            $lock->execute(["station_id" => $stationId]);
+            if (!$lock->fetchColumn()) {
+                throw new InvalidArgumentException("Invalid fuel station.");
+            }
+
+            $periodStart = $this->periodStart();
+            $removedAnonymousVote = false;
+            if ($userId !== null && preg_match('/^[a-f0-9]{64}$/', $voterToken)) {
+                $remove = $this->conn->prepare(
+                    "DELETE FROM fuel_votes WHERE station_id = :station_id
+                     AND user_id IS NULL AND voter_token = :voter_token
+                     AND voted_at >= :period_start"
+                );
+                $remove->execute([
+                    "station_id" => $stationId,
+                    "voter_token" => $voterToken,
+                    "period_start" => $periodStart
+                ]);
+                $removedAnonymousVote = $remove->rowCount() > 0;
+            }
+
             if ($userId !== null) {
                 $find = $this->conn->prepare("SELECT vote, voted_at FROM fuel_votes WHERE station_id = :station_id AND user_id = :user_id LIMIT 1 FOR UPDATE");
                 $find->execute(["station_id" => $stationId, "user_id" => $userId]);
@@ -128,7 +150,7 @@ class FuelStation
 
             $existing = $find->fetch();
 
-            if ($existing && $existing["voted_at"] >= $periodStart && $existing["vote"] === $vote) {
+            if (!$removedAnonymousVote && $existing && $existing["voted_at"] >= $periodStart && $existing["vote"] === $vote) {
                 $this->conn->commit();
                 return;
             }
