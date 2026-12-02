@@ -1,4 +1,7 @@
 <?php
+
+date_default_timezone_set("Asia/Colombo");
+
 class Database
 {
     private $host = "localhost";
@@ -9,7 +12,7 @@ class Database
     public function connect()
     {
         try {
-            return new PDO(
+            $conn = new PDO(
                 "mysql:host={$this->host};dbname={$this->dbname};charset=utf8mb4",
                 $this->username,
                 $this->password,
@@ -19,6 +22,9 @@ class Database
                     PDO::ATTR_EMULATE_PREPARES => false
                 ]
             );
+
+            $conn->exec("SET time_zone = '+05:30'");
+            return $conn;
         } catch (PDOException $e) {
             die("Database connection failed.");
         }
