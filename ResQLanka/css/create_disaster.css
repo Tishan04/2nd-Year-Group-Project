@@ -9,14 +9,29 @@
 }
 
 .breadcrumb {
-    font-size: 10px;
-    color: #94a3b8;
-    margin-bottom: 15px;
-}
-.breadcrumb span {
-    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #2860df;
+    font-weight: 600;
+    font-size: 13px;
+    margin-bottom: 20px;
 }
 
+.breadcrumb a {
+    color: #8a96a9;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s;
+}
+
+.breadcrumb a:hover {
+    color: #102d72;
+}
+
+.breadcrumb i {
+    font-size: 10px;
+}
 .page-header-flex {
     display: flex;
     justify-content: space-between;

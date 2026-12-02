@@ -51,7 +51,10 @@ include __DIR__ . "/../layouts/district_admin_sidebar.php";
 
         <div class="page-top-section">
             <div class="breadcrumb">
-                Manage Disasters &gt; <span>Create Disaster Event</span>
+                <a href="manage_disasters.php">Manage Disasters</a>
+                <i class="fa-solid fa-chevron-right"></i>
+                <span>Create Disaster Event</span>
+                
             </div>
             
             <div class="page-header-flex">
