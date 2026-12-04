@@ -1,12 +1,22 @@
+
 <?php
 
-session_start();
-
+require_once "../../config/session.php";
 require_once "../../config/database.php";
+require_once "../../controllers/VolunteerAssignmentController.php";
+
+// Only district administrators can access this page.
+requireRole("district_admin");
 
 $database = new Database();
 $conn = $database->connect();
 
+$assignmentController = new VolunteerAssignmentController();
+
+$district = $_SESSION["district"] ?? "";
+
+$successMessage = "";
+$errorMessage = "";
 
 /* =========================================================
    ESCAPE FUNCTION
@@ -21,195 +31,45 @@ function escape($value)
     );
 }
 
-
 /* =========================================================
-   MESSAGES
+   HANDLE UPDATE AND DELETE REQUESTS
 ========================================================= */
 
-$successMessage = "";
-$errorMessage = "";
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
+    // Update the complete assignment.
+    if (isset($_POST["update_assignment"])) {
 
-/* =========================================================
-   UPDATE VOLUNTEER NUMBER
-========================================================= */
+        $result = $assignmentController->updateAssignment($_POST);
 
-if (
-    $_SERVER["REQUEST_METHOD"] === "POST" &&
-    isset($_POST["update_volunteers"])
-) {
-
-    $assignmentId = $_POST["assignment_id"] ?? "";
-    $volunteersNeeded = $_POST["volunteers_needed"] ?? "";
-
-
-    /* -----------------------------------------
-       VALIDATE ASSIGNMENT ID
-    ----------------------------------------- */
-
-    if (empty($assignmentId)) {
-
-        $errorMessage = "Invalid assignment ID.";
-
-    }
-
-
-    /* -----------------------------------------
-       VALIDATE NUMBER OF VOLUNTEERS
-    ----------------------------------------- */
-
-    elseif (
-        $volunteersNeeded === "" ||
-        !ctype_digit((string)$volunteersNeeded) ||
-        (int)$volunteersNeeded < 0
-    ) {
-
-        $errorMessage =
-            "Please enter a valid number of volunteers.";
-
-    }
-
-
-    /* -----------------------------------------
-       UPDATE DATABASE
-    ----------------------------------------- */
-
-    else {
-
-        try {
-
-            $updateSql = "
-                UPDATE VOLUNTEER_ASSIGNMENT
-                SET volunteers_needed = :volunteers_needed
-                WHERE assignment_id = :assignment_id
-            ";
-
-            $updateStmt = $conn->prepare($updateSql);
-
-            $updateStmt->execute([
-                ":volunteers_needed" => (int)$volunteersNeeded,
-                ":assignment_id" => (int)$assignmentId
-            ]);
-
-
-            if ($updateStmt->rowCount() > 0) {
-
-                $successMessage =
-                    "Number of volunteers updated successfully.";
-
-            } else {
-
-                /*
-                 * rowCount() can be 0 when the user enters
-                 * the same value that is already stored.
-                 */
-                $checkSql = "
-                    SELECT assignment_id
-                    FROM VOLUNTEER_ASSIGNMENT
-                    WHERE assignment_id = :assignment_id
-                ";
-
-                $checkStmt = $conn->prepare($checkSql);
-
-                $checkStmt->execute([
-                    ":assignment_id" => (int)$assignmentId
-                ]);
-
-                if ($checkStmt->fetch()) {
-
-                    $successMessage =
-                        "Volunteer number is already set to "
-                        . (int)$volunteersNeeded
-                        . ".";
-
-                } else {
-
-                    $errorMessage =
-                        "Assignment was not found.";
-
-                }
-
-            }
-
-        } catch (PDOException $e) {
-
-            $errorMessage =
-                "Unable to update volunteer number: "
-                . $e->getMessage();
-
+        if ($result["success"]) {
+            $successMessage = $result["message"];
+        } else {
+            $errorMessage = $result["message"];
         }
+    }
 
+    // Soft-delete the assignment.
+    elseif (isset($_POST["delete_assignment"])) {
+
+        $result = $assignmentController->deleteAssignment($_POST);
+
+        if ($result["success"]) {
+            $successMessage = $result["message"];
+        } else {
+            $errorMessage = $result["message"];
+        }
     }
 }
 
-
 /* =========================================================
-   DELETE ASSIGNMENT
-========================================================= */
-
-if (
-    $_SERVER["REQUEST_METHOD"] === "POST" &&
-    isset($_POST["delete_assignment"])
-) {
-
-    $assignmentId = $_POST["assignment_id"] ?? "";
-
-
-    if (!empty($assignmentId)) {
-
-        try {
-
-            $deleteSql = "
-                DELETE FROM VOLUNTEER_ASSIGNMENT
-                WHERE assignment_id = :assignment_id
-            ";
-
-            $deleteStmt = $conn->prepare($deleteSql);
-
-            $deleteStmt->execute([
-                ":assignment_id" => (int)$assignmentId
-            ]);
-
-
-            if ($deleteStmt->rowCount() > 0) {
-
-                $successMessage =
-                    "Volunteer assignment deleted successfully.";
-
-            } else {
-
-                $errorMessage =
-                    "Assignment was not found.";
-
-            }
-
-        } catch (PDOException $e) {
-
-            $errorMessage =
-                "Unable to delete assignment: "
-                . $e->getMessage();
-
-        }
-
-    } else {
-
-        $errorMessage =
-            "Invalid assignment ID.";
-
-    }
-}
-
-
-/* =========================================================
-   GET ALL VOLUNTEER ASSIGNMENTS
+   GET ACTIVE ASSIGNMENTS FOR THIS DISTRICT ONLY
 ========================================================= */
 
 $assignments = [];
 
 $sql = "
-
     SELECT
-
         va.assignment_id,
         va.disaster_id,
         va.title,
@@ -230,7 +90,6 @@ $sql = "
         d.disaster_type,
 
         CASE
-
             WHEN CURDATE() < va.start_date
                 THEN 'Upcoming'
 
@@ -238,35 +97,38 @@ $sql = "
                 THEN 'Completed'
 
             ELSE 'Ongoing'
-
         END AS current_status
 
     FROM VOLUNTEER_ASSIGNMENT va
 
-    LEFT JOIN DISASTER d
+    INNER JOIN DISASTER d
         ON va.disaster_id = d.disaster_id
 
+    WHERE d.district = :district
+      AND va.deleted_at IS NULL
+
     ORDER BY va.created_at DESC
-
 ";
-
 
 try {
 
-    $stmt = $conn->query($sql);
+    $stmt = $conn->prepare($sql);
 
-    $assignments =
-        $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt->execute([
+        ":district" => $district
+    ]);
+
+    $assignments = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
 
-    $errorMessage =
-        "Unable to load volunteer assignments: "
-        . $e->getMessage();
+    error_log("Assignment loading error: " . $e->getMessage());
 
+    $errorMessage = "Unable to load volunteer assignments.";
 }
 
 ?>
+
 
 
 <!DOCTYPE html>
@@ -378,6 +240,16 @@ try {
 
                 Create Assignment
 
+            </a>
+
+            <!-- ASSIGNMENT HISTORY -->
+            <a
+                href="assignment_history.php"
+                class="create-button"
+                style="margin-left: 10px;"
+            >
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                Assignment History
             </a>
 
         </div>
@@ -766,33 +638,30 @@ try {
 
 
 
-                                        <!-- EDIT -->
+                                                                                 <!-- EDIT -->
 
-                                        <button
-                                            type="button"
-                                            class="edit-button"
-                                            onclick="openEditModal(
-
-                                                <?= (int)$assignment["assignment_id"] ?>,
-
-                                                '<?= escape(
-                                                    $assignment["title"]
-                                                ) ?>',
-
-                                                <?= (int)$assignment["volunteers_needed"] ?>
-
-                                            )"
-                                        >
-
-                                            <i class="fa-regular fa-pen-to-square"></i>
-
-                                            Edit
-
-                                        </button>
+                                         <button
+                                             type="button"
+                                             class="edit-button"
+                                             onclick='openEditModal(<?= htmlspecialchars(
+                                                 json_encode(
+                                                     $assignment,
+                                                     JSON_HEX_TAG |
+                                                     JSON_HEX_APOS |
+                                                     JSON_HEX_QUOT |
+                                                     JSON_HEX_AMP
+                                                 ),
+                                                 ENT_QUOTES,
+                                                 "UTF-8"
+                                             ) ?>)'
+                                         >
+                                             <i class="fa-regular fa-pen-to-square"></i>
+                                             Edit
+                                         </button>
 
 
 
-                                        <!-- DELETE -->
+<!-- DELETE -->
 
                                         <form
                                             method="POST"
@@ -1118,7 +987,7 @@ try {
 
 
 <!-- ============================================================
-     EDIT VOLUNTEER NUMBER MODAL
+     EDIT ASSIGNMENT MODAL
 ============================================================= -->
 
 <div
@@ -1126,161 +995,115 @@ try {
     class="modal-overlay"
     onclick="closeEditModal(event)"
 >
-
-
     <div
         class="edit-modal"
         onclick="event.stopPropagation()"
     >
-
-
-        <!-- EDIT HEADER -->
-
         <div class="modal-header edit-modal-header">
-
             <div>
-
-                <span>
-                    EDIT ASSIGNMENT
-                </span>
-
-                <h3>
-                    Update Volunteers Needed
-                </h3>
-
+                <span>EDIT ASSIGNMENT</span>
+                <h3>Update Assignment Details</h3>
             </div>
-
 
             <button
                 type="button"
                 class="modal-close"
                 onclick="closeEditModal()"
             >
-
                 <i class="fa-solid fa-xmark"></i>
-
             </button>
-
         </div>
 
-
-
-        <!-- EDIT BODY -->
-
         <div class="edit-modal-body">
-
-
             <div class="edit-assignment-info">
-
                 <i class="fa-solid fa-people-group"></i>
-
                 <div>
-
-                    <span>
-                        Volunteer Assignment
-                    </span>
-
-                    <strong id="editAssignmentTitle">
-                        -
-                    </strong>
-
+                    <span>Volunteer Assignment</span>
+                    <strong id="editAssignmentTitle">-</strong>
                 </div>
-
             </div>
 
-
-
-            <!-- UPDATE FORM -->
-
-            <form
-                method="POST"
-                action=""
-                class="edit-form"
-            >
-
-
-                <input
-                    type="hidden"
-                    name="assignment_id"
-                    id="editAssignmentId"
-                >
-
-
-                <input
-                    type="hidden"
-                    name="update_volunteers"
-                    value="1"
-                >
-
+            <form method="POST" action="" class="edit-form">
+                <input type="hidden" name="assignment_id" id="editAssignmentId">
+                <input type="hidden" name="update_assignment" value="1">
 
                 <div class="edit-form-group">
-
-                    <label for="volunteersNeeded">
-
-                        Number of Volunteers Needed
-
-                    </label>
-
-
-                    <div class="number-input-wrapper">
-
-                        <i class="fa-solid fa-user-group"></i>
-
-                        <input
-                            type="number"
-                            name="volunteers_needed"
-                            id="volunteersNeeded"
-                            min="0"
-                            step="1"
-                            required
-                        >
-
-                    </div>
-
-
-                    <small>
-                        Enter the new number of volunteers required
-                        for this assignment.
-                    </small>
-
+                    <label for="editTitle">Assignment Title</label>
+                    <input type="text" name="title" id="editTitle" required maxlength="255">
                 </div>
 
+                <div class="edit-form-group">
+                    <label for="editCategory">Assignment Category</label>
+                    <input type="text" name="assignment_category" id="editCategory" required>
+                </div>
 
+                <div class="edit-form-group">
+                    <label for="editDescription">Description</label>
+                    <textarea name="description" id="editDescription" rows="3"></textarea>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editLocation">Location</label>
+                    <input type="text" name="location" id="editLocation" required>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editStartDate">Start Date</label>
+                    <input type="date" name="start_date" id="editStartDate" required>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editEndDate">End Date</label>
+                    <input type="date" name="end_date" id="editEndDate" required>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editDeadline">Application Deadline</label>
+                    <input type="date" name="application_deadline" id="editDeadline" required>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editSeverity">Severity</label>
+                    <input type="text" name="severity" id="editSeverity" required>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editDuration">Duration</label>
+                    <input type="text" name="duration" id="editDuration">
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editVolunteers">Number of Volunteers Needed</label>
+                    <input type="number" name="volunteers_needed" id="editVolunteers" min="1" step="1" required>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editRequirements">Volunteer Requirements</label>
+                    <textarea name="volunteer_requirements" id="editRequirements" rows="3"></textarea>
+                </div>
+
+                <div class="edit-form-group">
+                    <label for="editAdditionalInfo">Additional Information</label>
+                    <textarea name="additional_info" id="editAdditionalInfo" rows="3"></textarea>
+                </div>
 
                 <div class="edit-modal-actions">
-
                     <button
                         type="button"
                         class="cancel-edit-button"
                         onclick="closeEditModal()"
                     >
-
                         Cancel
-
                     </button>
 
-
-                    <button
-                        type="submit"
-                        class="update-button"
-                    >
-
+                    <button type="submit" class="update-button">
                         <i class="fa-solid fa-check"></i>
-
-                        Update Volunteers
-
+                        Update Assignment
                     </button>
-
                 </div>
-
-
             </form>
-
-
         </div>
-
     </div>
-
 </div>
 
 
@@ -1383,32 +1206,54 @@ function closeDetails(event)
    OPEN EDIT MODAL
 ========================================================= */
 
-function openEditModal(
-    assignmentId,
-    assignmentTitle,
-    volunteersNeeded
-)
+function openEditModal(assignment)
 {
-
     document.getElementById("editAssignmentId").value =
-        assignmentId;
-
+        assignment.assignment_id || "";
 
     document.getElementById("editAssignmentTitle").textContent =
-        assignmentTitle;
+        assignment.title || "-";
 
+    document.getElementById("editTitle").value =
+        assignment.title || "";
 
-    document.getElementById("volunteersNeeded").value =
-        volunteersNeeded;
+    document.getElementById("editCategory").value =
+        assignment.assignment_category || "";
 
+    document.getElementById("editDescription").value =
+        assignment.description || "";
+
+    document.getElementById("editLocation").value =
+        assignment.location || "";
+
+    document.getElementById("editStartDate").value =
+        String(assignment.start_date || "").substring(0, 10);
+
+    document.getElementById("editEndDate").value =
+        String(assignment.end_date || "").substring(0, 10);
+
+    document.getElementById("editDeadline").value =
+        String(assignment.application_deadline || "").substring(0, 10);
+
+    document.getElementById("editSeverity").value =
+        assignment.severity || "";
+
+    document.getElementById("editDuration").value =
+        assignment.duration || "";
+
+    document.getElementById("editVolunteers").value =
+        assignment.volunteers_needed || "";
+
+    document.getElementById("editRequirements").value =
+        assignment.volunteer_requirements || "";
+
+    document.getElementById("editAdditionalInfo").value =
+        assignment.additional_info || "";
 
     document.getElementById("editModal")
         .classList.add("show");
 
-
-    document.getElementById("volunteersNeeded")
-        .focus();
-
+    document.getElementById("editTitle").focus();
 }
 
 

@@ -101,6 +101,7 @@ try {
         INNER JOIN DISASTER d
             ON d.disaster_id = va.disaster_id
         WHERE va.disaster_id = :disaster_id
+            AND va.deleted_at IS NULL
         
     ";
 
