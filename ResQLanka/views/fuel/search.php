@@ -4,6 +4,7 @@ $pageCSS = "../../css/fuel_tracker.css";
 $activePage = "fuel";
 
 require_once __DIR__ . "/../../config/session.php";
+require_once __DIR__ . "/../../config/csrf.php";
 require_once __DIR__ . "/../../models/FuelStation.php";
 
 function fuelEscape($value): string
@@ -107,6 +108,7 @@ include __DIR__ . "/../layouts/navbar.php";
 
                             <div class="station-votes">
                                 <form method="POST" action="../../controllers/FuelController.php?action=vote">
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, "UTF-8") ?>">
                                     <input type="hidden" name="station_id" value="<?= (int) $station["station_id"] ?>">
                                     <button type="submit" name="vote" value="available" class="vote-button vote-available">VOTE ON<br>AVAILABLE</button>
                                     <button type="submit" name="vote" value="out_of_stock" class="vote-button vote-out">VOTE ON<br>NOT AVAILABLE</button>
