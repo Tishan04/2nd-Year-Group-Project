@@ -16,6 +16,10 @@ function manageFuelEscape($value): string
 $model = new FuelStation();
 $role = $_SESSION["role"];
 $district = $role === "district_admin" ? trim((string) ($_SESSION["district"] ?? "")) : trim($_GET["district"] ?? "");
+if ($role === "district_admin" && $district === "") {
+    http_response_code(403);
+    exit("No district assigned to your account.");
+}
 $stations = $model->search("", "", $district !== "" ? $district : null, 100);
 $message = trim($_GET["message"] ?? "");
 $editId = (int) ($_GET["edit"] ?? 0);
