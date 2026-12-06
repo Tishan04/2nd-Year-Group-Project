@@ -4,6 +4,7 @@ $pageCSS = "../../css/fuel_manage.css";
 $activePage = "fuel";
 
 require_once __DIR__ . "/../../config/session.php";
+require_once __DIR__ . "/../../config/csrf.php";
 requireRole(["district_admin", "super_admin"]);
 require_once __DIR__ . "/../../models/FuelStation.php";
 
@@ -66,6 +67,7 @@ include __DIR__ . "/../layouts/navbar.php";
 
         <section class="fuel-admin-grid">
             <form class="station-form" method="POST" action="../../controllers/FuelController.php?action=save">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, "UTF-8") ?>">
                 <h3><?= $editStation ? "Edit Fuel Station" : "Add Fuel Station" ?></h3>
                 <input type="hidden" name="station_id" value="<?= $editStation ? (int) $editStation["station_id"] : 0 ?>">
 
@@ -119,6 +121,7 @@ include __DIR__ . "/../layouts/navbar.php";
                         <div class="managed-actions">
                             <a href="manage_stations.php?edit=<?= (int) $station["station_id"] ?><?= $role === "super_admin" && $district !== "" ? "&district=" . urlencode($district) : "" ?>">Edit</a>
                             <form method="POST" action="../../controllers/FuelController.php?action=delete" onsubmit="return confirm('Remove this fuel station?');">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, "UTF-8") ?>">
                                 <input type="hidden" name="station_id" value="<?= (int) $station["station_id"] ?>">
                                 <button type="submit">Remove</button>
                             </form>

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . "/../config/session.php";
+require_once __DIR__ . "/../config/csrf.php";
 require_once __DIR__ . "/../models/FuelStation.php";
 
 function fuelRedirect(string $path, string $message = ""): void
@@ -25,14 +26,24 @@ function anonymousFuelVoterToken(): string
     return $token;
 }
 
-$action = $_GET["action"] ?? $_POST["action"] ?? "";
+$action = $_POST["action"] ?? $_GET["action"] ?? "";
+if (in_array($action, ["vote", "save", "delete"], true)) {
+    if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+        header("Allow: POST");
+        http_response_code(405);
+        exit("Method not allowed.");
+    }
+
+    if (!is_string($_POST["csrf_token"] ?? null)) {
+        http_response_code(403);
+        exit("Invalid request. Please refresh the page and try again.");
+    }
+    verifyCsrfToken();
+}
+
 $model = new FuelStation();
 
 if ($action === "vote") {
-    if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-        fuelRedirect("../views/fuel/search.php");
-    }
-
     $stationId = (int) ($_POST["station_id"] ?? 0);
     $vote = $_POST["vote"] ?? "";
 
