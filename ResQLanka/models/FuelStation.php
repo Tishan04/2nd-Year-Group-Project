@@ -163,13 +163,33 @@ class FuelStation
         }
     }
 
-    public function save(array $data, ?int $stationId = null): int
+    public function save(array $data, ?int $stationId = null, ?string $district = null): int
     {
+        if ($district !== null) {
+            if (trim($district) === "") {
+                return 0;
+            }
+            $data["district"] = $district;
+        }
+
         if ($stationId) {
-            $sql = "UPDATE fuel_stations SET station_name=:station_name, station_type=:station_type, address=:address, city=:city, district=:district, latitude=:latitude, longitude=:longitude, fuel_status=:fuel_status, status_updated_at=NOW(), updated_at=NOW() WHERE station_id=:station_id";
+            $sql = "UPDATE fuel_stations SET station_name=:station_name, station_type=:station_type, address=:address, city=:city, district=:district, latitude=:latitude, longitude=:longitude, fuel_status=:fuel_status, status_updated_at=NOW(), updated_at=NOW() WHERE station_id=:station_id AND is_active = 1";
             $data["station_id"] = $stationId;
+            if ($district !== null) {
+                $sql .= " AND district = :district_scope";
+                $data["district_scope"] = $district;
+            }
             $stmt = $this->conn->prepare($sql);
             $stmt->execute($data);
+            if ($stmt->rowCount() === 0) {
+                $check = $this->conn->prepare("SELECT station_id FROM fuel_stations WHERE station_id = :id AND is_active = 1" . ($district !== null ? " AND district = :district" : ""));
+                $params = ["id" => $stationId];
+                if ($district !== null) {
+                    $params["district"] = $district;
+                }
+                $check->execute($params);
+                return $check->fetchColumn() ? $stationId : 0;
+            }
             return $stationId;
         }
 
@@ -181,7 +201,10 @@ class FuelStation
 
     public function deactivate(int $stationId, ?string $district = null): bool
     {
-        $sql = "UPDATE fuel_stations SET is_active = 0, updated_at = NOW() WHERE station_id = :id";
+        if ($district !== null && trim($district) === "") {
+            return false;
+        }
+        $sql = "UPDATE fuel_stations SET is_active = 0, updated_at = NOW() WHERE station_id = :id AND is_active = 1";
         $params = ["id" => $stationId];
         if ($district !== null) {
             $sql .= " AND district = :district";

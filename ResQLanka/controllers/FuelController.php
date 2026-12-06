@@ -50,10 +50,17 @@ if (in_array($action, ["save", "delete"], true)) {
     requireRole(["district_admin", "super_admin"]);
     $role = $_SESSION["role"];
     $adminDistrict = trim((string) ($_SESSION["district"] ?? ""));
+    if ($role === "district_admin" && $adminDistrict === "") {
+        http_response_code(403);
+        exit("No district assigned to your account.");
+    }
+    $districtScope = $role === "district_admin" ? $adminDistrict : null;
 
     if ($action === "delete") {
         $stationId = (int) ($_POST["station_id"] ?? 0);
-        $model->deactivate($stationId, $role === "district_admin" ? $adminDistrict : null);
+        if ($stationId < 1 || !$model->deactivate($stationId, $districtScope)) {
+            fuelRedirect("../views/fuel/manage_stations.php", "Station not found or you do not have permission to remove it.");
+        }
         fuelRedirect("../views/fuel/manage_stations.php", "Fuel station removed.");
     }
 
@@ -85,7 +92,10 @@ if (in_array($action, ["save", "delete"], true)) {
         }
     }
 
-    $model->save($data, $stationId > 0 ? $stationId : null);
+    $savedId = $model->save($data, $stationId > 0 ? $stationId : null, $districtScope);
+    if ($savedId === 0) {
+        fuelRedirect("../views/fuel/manage_stations.php", "Station not found or you do not have permission to update it.");
+    }
     fuelRedirect("../views/fuel/manage_stations.php", $stationId > 0 ? "Fuel station updated." : "Fuel station added.");
 }
 
