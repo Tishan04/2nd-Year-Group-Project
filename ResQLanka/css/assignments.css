@@ -899,6 +899,311 @@
 }
 
 
+/* ========================================
+   ASSIGNMENT DETAILS MODAL
+======================================== */
+
+body.modal-open {
+    overflow: hidden;
+}
+
+.assignment-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+
+    display: none;
+    align-items: center;
+    justify-content: center;
+
+    padding: 20px;
+
+    background: rgba(12, 27, 58, 0.65);
+
+    backdrop-filter: blur(5px);
+}
+
+.assignment-modal-overlay.show {
+    display: flex;
+}
+
+.assignment-modal {
+    width: 100%;
+    max-width: 850px;
+
+    max-height: 90vh;
+
+    display: flex;
+    flex-direction: column;
+
+    overflow: hidden;
+
+    background: #ffffff;
+
+    border-radius: 20px;
+
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+
+    animation: assignmentModalOpen 0.25s ease;
+}
+
+@keyframes assignmentModalOpen {
+    from {
+        opacity: 0;
+        transform: translateY(15px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* MODAL HEADER */
+
+.assignment-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 15px;
+
+    padding: 23px 27px;
+
+    background: linear-gradient(
+        120deg,
+        #ffffff,
+        #edf3ff
+    );
+
+    border-bottom: 1px solid #e5ecf9;
+}
+
+.assignment-modal-header h2 {
+    margin: 0;
+
+    color: #173875;
+
+    font-size: 21px;
+    font-weight: 700;
+
+    overflow-wrap: anywhere;
+}
+
+.modal-close-button {
+    width: 38px;
+    height: 38px;
+
+    flex-shrink: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border: none;
+    border-radius: 11px;
+
+    background: #e8efff;
+
+    color: #245bd8;
+
+    font-size: 17px;
+
+    cursor: pointer;
+
+    transition: 0.2s ease;
+}
+
+.modal-close-button:hover {
+    background: #245bd8;
+    color: #ffffff;
+}
+
+
+/* MODAL BODY */
+
+.assignment-modal-body {
+    padding: 25px 27px;
+
+    overflow-y: auto;
+}
+
+.modal-detail-section {
+    margin-bottom: 25px;
+}
+
+.modal-detail-section:last-child {
+    margin-bottom: 0;
+}
+
+.modal-detail-section h3 {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+
+    margin: 0 0 17px;
+
+    padding-bottom: 11px;
+
+    color: #183b83;
+
+    font-size: 15px;
+
+    border-bottom: 1px solid #e9eef7;
+}
+
+.modal-detail-section h3 i {
+    color: #2862df;
+}
+
+
+/* DETAIL GRID */
+
+.modal-detail-grid {
+    display: grid;
+
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: 13px;
+}
+
+.modal-detail-item {
+    min-width: 0;
+
+    padding: 12px 14px;
+
+    border-radius: 11px;
+
+    background: #f7f9fd;
+
+    border: 1px solid #edf0f7;
+}
+
+.modal-detail-item span {
+    display: block;
+
+    margin-bottom: 5px;
+
+    color: #8290a8;
+
+    font-size: 10px;
+
+    font-weight: 600;
+}
+
+.modal-detail-item strong,
+.modal-detail-item p {
+    display: block;
+
+    margin: 0;
+
+    color: #263d69;
+
+    font-size: 12px;
+
+    font-weight: 600;
+
+    line-height: 1.6;
+
+    overflow-wrap: anywhere;
+
+    white-space: pre-wrap;
+}
+
+.modal-detail-item.full-width {
+    margin-top: 12px;
+}
+
+
+/* MODAL FOOTER */
+
+.assignment-modal-footer {
+    display: flex;
+
+    justify-content: flex-end;
+
+    padding: 15px 27px;
+
+    background: #ffffff;
+
+    border-top: 1px solid #e8edf5;
+}
+
+.modal-done-button {
+    padding: 10px 23px;
+
+    border: none;
+
+    border-radius: 9px;
+
+    background: #245de0;
+
+    color: #ffffff;
+
+    font-family: inherit;
+
+    font-size: 11px;
+
+    font-weight: 600;
+
+    cursor: pointer;
+
+    transition: 0.2s ease;
+}
+
+.modal-done-button:hover {
+    background: #164bc5;
+}
+
+
+/* VIEW DETAILS BUTTON */
+
+.view-details-button {
+    font-family: inherit;
+
+    cursor: pointer;
+}
+
+
+/* RESPONSIVE MODAL */
+
+@media (max-width: 600px) {
+
+    .assignment-modal-overlay {
+        padding: 10px;
+    }
+
+    .assignment-modal {
+        max-height: 94vh;
+
+        border-radius: 15px;
+    }
+
+    .assignment-modal-header {
+        padding: 17px;
+    }
+
+    .assignment-modal-header h2 {
+        font-size: 17px;
+    }
+
+    .assignment-modal-body {
+        padding: 18px;
+    }
+
+    .modal-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .assignment-modal-footer {
+        padding: 13px 18px;
+    }
+
+}
+
+
 
 @media (max-width: 1250px) {
 
