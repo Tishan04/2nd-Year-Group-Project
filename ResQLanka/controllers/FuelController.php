@@ -41,7 +41,10 @@ if ($action === "vote") {
     }
 
     $userId = isset($_SESSION["user_id"]) ? (int) $_SESSION["user_id"] : null;
-    $voterToken = $userId === null ? anonymousFuelVoterToken() : "";
+    $voterToken = $userId === null ? anonymousFuelVoterToken() : ($_COOKIE["fuel_voter_token"] ?? "");
+    if (!is_string($voterToken) || !preg_match('/^[a-f0-9]{64}$/', $voterToken)) {
+        $voterToken = "";
+    }
     $model->vote($stationId, $userId, $voterToken, $vote);
     fuelRedirect("../views/fuel/search.php", "Thank you. Fuel availability has been updated.");
 }
