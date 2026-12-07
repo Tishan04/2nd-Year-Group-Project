@@ -4,7 +4,7 @@ require_once __DIR__ . "/../config/database.php";
 require_once __DIR__ . "/../config/csrf.php";
 
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-    header("Location: ../views/disaster/report_disaster.php");
+    header("Location: ../views/disaster/user_reports.php");
     exit;
 }
 
@@ -16,9 +16,7 @@ $db = new Database();
 $conn = $db->connect();
 $action = $_GET["action"] ?? "";
 
-// =========================================================
-// 1. SUBMIT CITIZEN / PUBLIC DISASTER REPORT
-// =========================================================
+
 if ($action === "submit") {
     $userId = $_SESSION["user_id"] ?? null;
     $disasterType = trim($_POST["disaster_type"] ?? "");
@@ -41,11 +39,10 @@ if ($action === "submit") {
 
     if (!$disasterType || !$title || !$incidentDate || !$incidentTime || !$severity || !$description || !$district || !$dsDivision || !$exactLocation || !$contactPhone) {
         $_SESSION["flash_error"] = "Please complete all required fields.";
-        header("Location: ../views/disaster/report_disaster.php");
+        header("Location: ../views/disaster/user_reports.php");
         exit;
     }
 
-    // Secure Evidence Upload (MIME-checked + randomized names)
     $uploadedPaths = [];
     if (!empty($_FILES["evidence"]["name"][0])) {
         $uploadDir = __DIR__ . "/../uploads/evidence/";
@@ -93,13 +90,10 @@ if ($action === "submit") {
     ]);
 
     $_SESSION["flash_success"] = "Report submitted successfully and routed to the {$district} District Admin.";
-    header("Location: ../views/disaster/report_disaster.php");
+    header("Location: ../views/disaster/user_reports.php");
     exit;
 }
 
-// =========================================================
-// 2. ADMIN REVIEW: ACCEPT / REJECT & CONVERT TO DISASTER + HISTORY
-// =========================================================
 if ($action === "review") {
     $role = $_SESSION["role"] ?? null;
     $reviewerId = $_SESSION["user_id"] ?? null;
@@ -218,5 +212,5 @@ if ($action === "review") {
     }
 
     header("Location: ../views/disaster/review_reports.php");
-    exit;
+    exit();
 }

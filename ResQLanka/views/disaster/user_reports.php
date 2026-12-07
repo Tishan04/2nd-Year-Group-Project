@@ -15,7 +15,7 @@ $isLoggedIn = isset($_SESSION["user_id"], $_SESSION["role"]);
 $role =$_SESSION["role"] ?? null;
 $showSidebar = ($isLoggedIn &&$role === "registered_user");
 
-// Back button routing based on user state
+
 $backUrl = "../auth/login.php";
 $backText = "Back to Home";
 if ($role === "registered_user") {
@@ -26,14 +26,14 @@ if ($role === "registered_user") {
     $backText = "Back to Dashboard";
 }
 
-// Pre-fill user info if logged in
+
 $prefillName =$_SESSION["name"] ?? "";
 $prefillEmail =$_SESSION["email"] ?? "";
 $prefillPhone =$_SESSION["phone"] ?? "";
 
 $districts = require __DIR__ . "/../../config/districts.php";
 
-// Flash messages
+
 $successMsg =$_SESSION['flash_success'] ?? null;
 $errorMsg =$_SESSION['flash_error'] ?? null;
 unset($_SESSION['flash_success'],$_SESSION['flash_error']);
@@ -50,18 +50,14 @@ include __DIR__ . "/../layouts/navbar.php";
 
     <main class="<?= $showSidebar ? 'assignments-content' : 'public-content' ?>">
         
-        <!-- Top Header Banner -->
+       
         <section class="report-hero-banner">
             <div class="hero-left">
                 <h1>Inform About Disaster</h1>
                 <p>Report a disaster incident to alert the authorities and get immediate assistance.</p>
             </div>
             <div class="hero-right">
-                <?php if ($showSidebar): ?>
-                    <a href="user_reports.php" class="btn-outline" style="margin-right: 10px;">
-                        <i class="fa-solid fa-clock-rotate-left"></i> My Reports
-                    </a>
-                <?php endif; ?>
+                
                 <a href="<?= escape($backUrl) ?>" class="btn-outline">
                     <i class="fa-solid fa-arrow-left"></i> <?= escape($backText) ?>
                 </a>
@@ -80,7 +76,7 @@ include __DIR__ . "/../layouts/navbar.php";
             <input type="hidden" name="latitude" id="latitude">
             <input type="hidden" name="longitude" id="longitude">
 
-            <!-- SECTION 1: Incident Details -->
+            
             <section class="form-card">
                 <div class="section-header">
                     <span class="step-badge badge-blue">1</span>
@@ -137,7 +133,7 @@ include __DIR__ . "/../layouts/navbar.php";
                 </div>
             </section>
 
-            <!-- SECTION 2: Location Details -->
+            
             <section class="form-card">
                 <div class="section-header">
                     <span class="step-badge badge-green">2</span>
@@ -181,7 +177,7 @@ include __DIR__ . "/../layouts/navbar.php";
                 </div>
             </section>
 
-            <!-- SECTION 3: Additional Information -->
+           
             <section class="form-card">
                 <div class="section-header">
                     <span class="step-badge badge-purple">3</span>
@@ -241,6 +237,6 @@ include __DIR__ . "/../layouts/navbar.php";
     </main>
 </div>
 
-<script src="../../js/uder_reports.js"></script>
+<script src="../../js/user_reports.js"></script>
 
 <?php include __DIR__ . "/../layouts/footer.php"; ?>
