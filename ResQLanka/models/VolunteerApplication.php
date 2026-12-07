@@ -65,6 +65,7 @@ class VolunteerApplication
             INNER JOIN disaster d
                 ON d.disaster_id = a.disaster_id
             WHERE a.assignment_id = :assignment_id
+              AND a.deleted_at IS NULL
               AND LOWER(TRIM(a.status))
                     NOT IN ('completed', 'cancelled')
               AND LOWER(TRIM(d.status))
@@ -115,6 +116,7 @@ class VolunteerApplication
             ON d.disaster_id = a.disaster_id
 
         WHERE a.assignment_id = :assignment_id
+          AND a.deleted_at IS NULL
 
         LIMIT 1
     ";
@@ -222,6 +224,7 @@ class VolunteerApplication
                     a.assignment_id,
                     a.status AS assignment_status,
                     a.application_deadline,
+                    a.deleted_at,
                     d.status AS disaster_status
                 FROM volunteer_assignment a
                 INNER JOIN disaster d
@@ -238,9 +241,9 @@ class VolunteerApplication
 
             $assignment = $assignmentStmt->fetch(PDO::FETCH_ASSOC);
 
-            if (!$assignment) {
+            if (!$assignment || !empty($assignment["deleted_at"])) {
                 throw new RuntimeException(
-                    "Assignment not found."
+                    "This assignment is no longer available."
                 );
             }
 
@@ -794,6 +797,10 @@ class VolunteerApplication
         int $applicationId,
         string $district
     ): bool {
+        if ($applicationId <= 0) {
+            throw new RuntimeException("Invalid application selected.");
+        }
+
         if (trim($district) === "") {
             throw new RuntimeException(
                 "District information is missing."
@@ -804,23 +811,23 @@ class VolunteerApplication
             $this->conn->beginTransaction();
 
             /*
-             * Find the assignment and check district ownership.
+             * Find the exact application and verify that its linked
+             * disaster belongs to the logged-in administrator's district.
              */
             $lookupSql = "
-                SELECT app.assignment_id
+                SELECT
+                    app.assignment_id
                 FROM volunteer_application app
                 INNER JOIN volunteer_assignment a
                     ON a.assignment_id = app.assignment_id
                 INNER JOIN disaster d
                     ON d.disaster_id = a.disaster_id
                 WHERE app.application_id = :application_id
-                  AND LOWER(TRIM(d.district)) =
-                      LOWER(TRIM(:district))
+                  AND LOWER(TRIM(d.district)) = LOWER(TRIM(:district))
                 LIMIT 1
             ";
 
             $lookupStmt = $this->conn->prepare($lookupSql);
-
             $lookupStmt->execute([
                 "application_id" => $applicationId,
                 "district" => $district
@@ -837,7 +844,9 @@ class VolunteerApplication
             $assignmentId = (int) $lookup["assignment_id"];
 
             /*
-             * Lock assignment and application rows.
+             * Lock the assignment first, then lock the exact application.
+             * This keeps concurrent completion requests from changing the
+             * same application more than once.
              */
             $lockAssignmentSql = "
                 SELECT assignment_id
@@ -846,69 +855,80 @@ class VolunteerApplication
                 FOR UPDATE
             ";
 
-            $lockAssignmentStmt =
-                $this->conn->prepare($lockAssignmentSql);
-
+            $lockAssignmentStmt = $this->conn->prepare($lockAssignmentSql);
             $lockAssignmentStmt->execute([
                 "assignment_id" => $assignmentId
             ]);
 
+            if (!$lockAssignmentStmt->fetch(PDO::FETCH_ASSOC)) {
+                throw new RuntimeException("Assignment not found.");
+            }
+
             $applicationSql = "
-                SELECT status
+                SELECT application_id, status
                 FROM volunteer_application
                 WHERE application_id = :application_id
                   AND assignment_id = :assignment_id
                 FOR UPDATE
             ";
 
-            $applicationStmt =
-                $this->conn->prepare($applicationSql);
-
+            $applicationStmt = $this->conn->prepare($applicationSql);
             $applicationStmt->execute([
                 "application_id" => $applicationId,
                 "assignment_id" => $assignmentId
             ]);
 
-            $application = $applicationStmt->fetch(
-                PDO::FETCH_ASSOC
-            );
+            $application = $applicationStmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$application) {
+                throw new RuntimeException("Application not found.");
+            }
+
+            /*
+             * Only an Approved application can be completed.
+             * In Progress, Pending, Rejected and Completed are not accepted.
+             */
+            if ($application["status"] !== "Approved") {
+                if ($application["status"] === "Completed") {
+                    throw new RuntimeException(
+                        "This application has already been marked as completed."
+                    );
+                }
+
                 throw new RuntimeException(
-                    "Application not found."
+                    "Only approved applications can be marked as completed."
                 );
             }
 
-            if (
-                !in_array(
-                    $application["status"],
-                    ["Approved", "In Progress"],
-                    true
-                )
-            ) {
-                throw new RuntimeException(
-                    "Only approved or in-progress applications can be completed."
-                );
-            }
-
+            /*
+             * The status condition is repeated in the UPDATE as a final
+             * safeguard. Exactly one application row must be changed.
+             */
             $updateSql = "
                 UPDATE volunteer_application
                 SET status = 'Completed'
                 WHERE application_id = :application_id
+                  AND assignment_id = :assignment_id
+                  AND status = 'Approved'
             ";
 
             $updateStmt = $this->conn->prepare($updateSql);
-
             $updateStmt->execute([
-                "application_id" => $applicationId
+                "application_id" => $applicationId,
+                "assignment_id" => $assignmentId
             ]);
+
+            if ($updateStmt->rowCount() !== 1) {
+                throw new RuntimeException(
+                    "The application could not be marked as completed. It may already have been updated."
+                );
+            }
 
             $this->conn->commit();
 
             return true;
 
         } catch (Throwable $e) {
-
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }

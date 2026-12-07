@@ -597,7 +597,7 @@
 @media (max-width: 1150px) {
     .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .volunteer-table { min-width: 980px; }
-    .applications-table { min-width: 800px; }
+    .applications-table { min-width: 1120px; }
 }
 
 @media (max-width: 850px) {
@@ -618,3 +618,92 @@
     .details-grid { grid-template-columns: 1fr; }
     .details-grid > div.full-width { grid-column: auto; }
 }
+
+/* Application table search controls */
+.applications-search,
+.application-search,
+.table-search,
+.search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(100%, 340px);
+    margin: 10px 12px;
+}
+
+.applications-search input,
+.application-search input,
+.table-search input,
+.search-box input,
+.applications-card input[type="search"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    padding: 7px 11px;
+    border: 1px solid #dfe5ef;
+    border-radius: 6px;
+    outline: none;
+    background: #fff;
+    color: #252b36;
+    font-family: inherit;
+    font-size: 10px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.applications-search input:focus,
+.application-search input:focus,
+.table-search input:focus,
+.search-box input:focus,
+.applications-card input[type="search"]:focus {
+    border-color: #315de1;
+    box-shadow: 0 0 0 2px rgba(49, 93, 225, .10);
+}
+
+.applications-search input::placeholder,
+.application-search input::placeholder,
+.table-search input::placeholder,
+.search-box input::placeholder,
+.applications-card input[type="search"]::placeholder {
+    color: #929aaa;
+}
+
+/* The two application tables contain more columns than the directory. */
+.applications-table {
+    min-width: 1120px;
+}
+
+.applications-table th,
+.applications-table td {
+    padding-left: 11px;
+    padding-right: 11px;
+}
+
+.applications-table td:last-child,
+.applications-table th:last-child {
+    min-width: 88px;
+}
+
+.applications-table .action-buttons {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.applications-table .inline-form {
+    flex: 0 0 auto;
+}
+
+.application-status {
+    line-height: 1.35;
+}
+
+@media (max-width: 600px) {
+    .applications-search,
+    .application-search,
+    .table-search,
+    .search-box {
+        width: auto;
+        margin: 9px 10px;
+    }
+}
+
