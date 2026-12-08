@@ -6,6 +6,7 @@ $activePage = "disasters";
 
 require_once __DIR__ . "/../../config/session.php";
 require_once __DIR__ . "/../../config/database.php";
+require_once __DIR__ . "/../../config/csrf.php";
 
 requireRole(["district_admin", "super_admin"]);
 
@@ -64,7 +65,6 @@ function getPriorityClass($priority)
 $db = new Database();
 $conn = $db->connect();
 
-// MARK AS COMPLETED HANDLER
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'mark_completed') {
     $disasterId = $_POST['disaster_id'] ?? null;
     
@@ -105,13 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             }
 
             if ($stmtUpdate->rowCount() > 0) {
-                // Update volunteer assignments
+                
                 $stmtUpdateAssignment = $conn->prepare("
                     UPDATE volunteer_assignment SET status = 'Completed' WHERE disaster_id = ?
                 ");
                 $stmtUpdateAssignment->execute([$disasterId]);
 
-                // Sync completion to disaster_history
+                
                 $stmtHistory = $conn->prepare("
                     UPDATE disaster_history
                     SET status = 'Completed', resolved_at = CURRENT_TIMESTAMP, duration = ?
@@ -125,7 +125,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
-// DELETE DISASTER HANDLER (Only allows deleting Ongoing disasters)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_disaster') {
     $disasterId = $_POST['disaster_id'] ?? null;
     

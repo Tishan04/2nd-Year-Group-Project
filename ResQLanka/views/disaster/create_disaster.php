@@ -6,6 +6,7 @@ $activePage = "disasters";
 
 require_once __DIR__ . "/../../config/session.php";
 require_once __DIR__ . "/../../config/database.php";
+require_once __DIR__ . "/../../config/csrf.php";
 
 requireRole(["district_admin", "super_admin"]);
 

@@ -1,6 +1,8 @@
 <?php
 $loggedIn = isset($_SESSION["user_id"], $_SESSION["role"]);
 $role = $_SESSION["role"] ?? null;
+$isSuperAdmin = $role === "super_admin";
+$isDistrictAdmin = $role === "district_admin";
 $brandHref = "../auth/login.php";
 
 if ($role === "registered_user") {
@@ -33,6 +35,17 @@ if ($role === "registered_user") {
                 </div>
             </a>
 
+            <?php if ($isSuperAdmin || $isDistrictAdmin): ?>
+                <a href="../disaster/review_reports.php" class="quick-action disaster-action">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+
+                <div>
+                    <strong>DISASTER</strong>
+                    <span>REPORTS</span>
+                </div>
+            </a>
+
+            <?php else: ?>
             <a href="../disaster/user_reports.php" class="quick-action disaster-action">
                 <i class="fa-solid fa-triangle-exclamation"></i>
 
@@ -41,6 +54,7 @@ if ($role === "registered_user") {
                     <span>DISASTER!</span>
                 </div>
             </a>
+             <?php endif ?>
 
             <?php if ($loggedIn): ?>
                 <a href="../profile/view_profile.php" class="profile-button" title="View Profile">
