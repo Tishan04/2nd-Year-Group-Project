@@ -34,13 +34,27 @@ try {
         $district = $districtLock
             ?? trim($_POST["district"] ?? "");
 
-        if ($id > 0 && $districtLock !== null) {
-            $old = $model->find($id);
-
-            if (!$old || $old["district"] !== $districtLock) {
+        $old = $id > 0 ? $model->find($id) : null;
+        if ($id > 0) {
+            if (!$old || ($districtLock !== null && $old["district"] !== $districtLock)) {
                 throw new RuntimeException(
                     "You can only edit inventory in your district."
                 );
+            }
+        }
+
+        $expiryInput = $_POST["expiry_date"] ?? "";
+        if (!is_string($expiryInput)) {
+            throw new RuntimeException("Enter a valid expiry date.");
+        }
+        $expiryDate = trim($expiryInput);
+        if ($expiryDate !== "") {
+            $date = DateTimeImmutable::createFromFormat("!Y-m-d", $expiryDate);
+            if (!$date || $date->format("Y-m-d") !== $expiryDate || (int) $date->format("Y") < 1000) {
+                throw new RuntimeException("Enter a valid expiry date.");
+            }
+            if ($expiryDate < date("Y-m-d") && $expiryDate !== ($old["expiry_date"] ?? null)) {
+                throw new RuntimeException("Expiry date cannot be in the past.");
             }
         }
 
@@ -51,7 +65,7 @@ try {
             "quantity" => (float) ($_POST["quantity"] ?? 0),
             "unit" => trim($_POST["unit"] ?? ""),
             "low_stock_threshold" => (float) ($_POST["low_stock_threshold"] ?? 0),
-            "expiry_date" => trim($_POST["expiry_date"] ?? "") ?: null
+            "expiry_date" => $expiryDate !== "" ? $expiryDate : null
         ];
 
         if (

@@ -206,6 +206,7 @@ function itemForm(
                     <input
                         type="date"
                         name="expiry_date"
+                        min="<?= date('Y-m-d') ?>"
                         value="<?= invE($item["expiry_date"] ?? "") ?>"
                     >
                 </label>

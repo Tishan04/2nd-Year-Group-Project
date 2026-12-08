@@ -215,6 +215,9 @@ function itemForm(
                     <input
                         type="date"
                         name="expiry_date"
+                        min="<?= invE(!empty($item["expiry_date"]) && $item["expiry_date"] < date("Y-m-d") ? $item["expiry_date"] : date("Y-m-d")) ?>"
+                        data-original-expiry="<?= invE($item["expiry_date"] ?? "") ?>"
+                        oninput="this.min = this.value === this.dataset.originalExpiry && this.value !== '' && this.value < '<?= date('Y-m-d') ?>' ? this.value : '<?= date('Y-m-d') ?>';"
                         value="<?= invE($item["expiry_date"] ?? "") ?>"
                     >
                 </label>
