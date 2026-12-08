@@ -145,6 +145,7 @@ if (isset($_SESSION["volunteer_page_message"])) {
 
 $volunteers = [];
 $recentApplications = [];
+$approvedApplications = [];
 
 $totalVolunteers = 0;
 $availableCount = 0;
@@ -212,16 +213,7 @@ if ($district === "") {
                     FROM volunteer_application active_app
                     WHERE active_app.user_id = u.user_id
                       AND active_app.status IN ('Approved', 'In Progress')
-                ) AS active_count,
-
-                (
-                    SELECT active_app2.application_id
-                    FROM volunteer_application active_app2
-                    WHERE active_app2.user_id = u.user_id
-                      AND active_app2.status IN ('Approved', 'In Progress')
-                    ORDER BY active_app2.applied_at DESC, active_app2.application_id DESC
-                    LIMIT 1
-                ) AS active_application_id
+                ) AS active_count
 
             FROM users u
             WHERE u.role = 'registered_user'
@@ -280,6 +272,7 @@ if ($district === "") {
                 u.address,
                 u.district,
 
+                d.title AS disaster_name,
                 va.title AS assignment_title,
                 va.assignment_category,
                 va.description AS assignment_description,
@@ -300,15 +293,24 @@ if ($district === "") {
             WHERE LOWER(TRIM(d.district)) = LOWER(TRIM(:district))
               AND u.role = 'registered_user'
             ORDER BY app.applied_at DESC, app.application_id DESC
-            LIMIT 8
         ";
 
         $applicationsStmt = $conn->prepare($applicationsSql);
         $applicationsStmt->execute([":district" => $district]);
+        // The first table displays every application in this district.
         $recentApplications = $applicationsStmt->fetchAll(PDO::FETCH_ASSOC);
 
+        // The second table displays only approved applications and those
+        // that have subsequently been marked as completed.
+        $approvedApplications = [];
+        foreach ($recentApplications as $application) {
+            if (in_array($application["application_status"], ["Approved", "Completed"], true)) {
+                $approvedApplications[] = $application;
+            }
+        }
+
     } catch (PDOException $e) {
-        $loadError = "Unable to load volunteer information. Please check that the users, volunteer_application, and volunteer_assignment tables contain the expected columns.";
+        $loadError = "Database error: " . $e->getMessage();
     }
 }
 
@@ -467,19 +469,7 @@ include __DIR__ . "/../layouts/navbar.php";
                                             View Details
                                         </button>
 
-                                        <?php if (!empty($volunteer["active_application_id"])): ?>
-                                            <form method="POST" action="<?= escape($manageUsersUrl) ?>" class="inline-form" onsubmit="return confirm('Mark this volunteer assignment as completed?');">
-                                                <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-                                                <input type="hidden" name="action" value="mark_completed">
-                                                <input type="hidden" name="application_id" value="<?= escape($volunteer["active_application_id"]) ?>">
-                                                <button type="submit" class="complete-button">
-                                                    <i class="fa-regular fa-circle-check"></i>
-                                                    Mark as Completed
-                                                </button>
-                                            </form>
-                                        <?php else: ?>
-                                            <span class="no-active-task">No active task</span>
-                                        <?php endif; ?>
+
                                     </div>
                                 </td>
                             </tr>
@@ -501,14 +491,27 @@ include __DIR__ . "/../layouts/navbar.php";
                 <h3>Recent Volunteer Applications</h3>
             </div>
 
+            <div class="application-search">
+                <label for="disasterApplicationSearch">Search by Disaster Name</label>
+                <input
+                    type="search"
+                    id="disasterApplicationSearch"
+                    class="application-search-input"
+                    placeholder="Enter a disaster name..."
+                    autocomplete="off"
+                >
+            </div>
+
             <div class="applications-table-wrapper">
-                <table class="applications-table">
+                <table class="applications-table" id="allApplicationsTable">
                     <thead>
                         <tr>
                             <th>Applicant Name</th>
                             <th>Location</th>
                             <th>Submitted</th>
                             <th>Preferred Role</th>
+                            <th>Disaster Name</th>
+                            <th>Assignment Name</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
@@ -517,7 +520,15 @@ include __DIR__ . "/../layouts/navbar.php";
                     <tbody>
                     <?php if (!empty($recentApplications)): ?>
                         <?php foreach ($recentApplications as $application): ?>
-                            <tr>
+                            <?php
+                                $appStatus = $application["application_status"];
+                                $appStatusClass = "application-" . strtolower(str_replace(" ", "-", $appStatus));
+                                $disasterSearchValue = strtolower(trim($application["disaster_name"] ?? ""));
+                            ?>
+                            <tr
+                                class="application-row"
+                                data-disaster-name="<?= escape($disasterSearchValue) ?>"
+                            >
                                 <td>
                                     <strong><?= escape(trim($application["first_name"] . " " . $application["last_name"])) ?></strong>
                                 </td>
@@ -534,11 +545,9 @@ include __DIR__ . "/../layouts/navbar.php";
                                     </span>
                                 </td>
                                 <td><?= escape($application["assignment_category"]) ?></td>
+                                <td><?= escape($application["disaster_name"]) ?></td>
+                                <td><?= escape($application["assignment_title"]) ?></td>
                                 <td>
-                                    <?php
-                                    $appStatus = $application["application_status"];
-                                    $appStatusClass = "application-" . strtolower(str_replace(" ", "-", $appStatus));
-                                    ?>
                                     <span class="application-status <?= escape($appStatusClass) ?>">
                                         <?= escape($appStatus) ?>
                                     </span>
@@ -555,9 +564,116 @@ include __DIR__ . "/../layouts/navbar.php";
                                 </td>
                             </tr>
                         <?php endforeach; ?>
+                        <tr id="noDisasterSearchResults" class="empty-state" hidden>
+                            <td colspan="8">No applications match that disaster name.</td>
+                        </tr>
                     <?php else: ?>
                         <tr>
-                            <td colspan="6" class="empty-state">There are no volunteer applications in this district yet.</td>
+                            <td colspan="8" class="empty-state">There are no volunteer applications in this district yet.</td>
+                        </tr>
+                    <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="applications-card approved-applications-card">
+            <div class="section-title">
+                <h3>Approved Volunteer Applications</h3>
+            </div>
+
+            <div class="application-search">
+                <label for="approvedVolunteerSearch">Search by Volunteer Name</label>
+                <input
+                    type="search"
+                    id="approvedVolunteerSearch"
+                    class="application-search-input"
+                    placeholder="Enter a volunteer name..."
+                    autocomplete="off"
+                >
+            </div>
+
+            <div class="applications-table-wrapper">
+                <table class="applications-table" id="approvedApplicationsTable">
+                    <thead>
+                        <tr>
+                            <th>Applicant Name</th>
+                            <th>Location</th>
+                            <th>Submitted</th>
+                            <th>Preferred Role</th>
+                            <th>Disaster Name</th>
+                            <th>Assignment Name</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                    <?php if (!empty($approvedApplications)): ?>
+                        <?php foreach ($approvedApplications as $application): ?>
+                            <?php
+                                $appStatus = $application["application_status"];
+                                $appStatusClass = "application-" . strtolower(str_replace(" ", "-", $appStatus));
+                                $volunteerSearchValue = strtolower(trim($application["first_name"] . " " . $application["last_name"]));
+                            ?>
+                            <tr
+                                class="approved-application-row"
+                                data-volunteer-name="<?= escape($volunteerSearchValue) ?>"
+                            >
+                                <td>
+                                    <strong><?= escape(trim($application["first_name"] . " " . $application["last_name"])) ?></strong>
+                                </td>
+                                <td>
+                                    <span class="location">
+                                        <i class="fa-solid fa-location-dot"></i>
+                                        <?= escape($application["address"] ?: $application["district"]) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="submitted">
+                                        <i class="fa-regular fa-clock"></i>
+                                        <?= escape(date("M j, Y g:i A", strtotime($application["applied_at"]))) ?>
+                                    </span>
+                                </td>
+                                <td><?= escape($application["assignment_category"]) ?></td>
+                                <td><?= escape($application["disaster_name"]) ?></td>
+                                <td><?= escape($application["assignment_title"]) ?></td>
+                                <td>
+                                    <span class="application-status <?= escape($appStatusClass) ?>">
+                                        <?= escape($appStatus) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <?php if ($appStatus === "Approved"): ?>
+                                        <form
+                                            method="POST"
+                                            action="<?= escape($manageUsersUrl) ?>"
+                                            class="inline-form"
+                                            onsubmit="return confirm('Mark this specific application as completed?');"
+                                        >
+                                            <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                                            <input type="hidden" name="action" value="mark_completed">
+                                            <input type="hidden" name="application_id" value="<?= escape($application["application_id"]) ?>">
+                                            <button type="submit" class="complete-button">
+                                                <i class="fa-regular fa-circle-check"></i>
+                                                Mark as Completed
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <span class="application-status application-completed">
+                                            <i class="fa-solid fa-circle-check"></i>
+                                            Completed
+                                        </span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <tr id="noVolunteerSearchResults" class="empty-state" hidden>
+                            <td colspan="8">No approved applications match that volunteer name.</td>
+                        </tr>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="8" class="empty-state">There are no approved or completed applications in this district yet.</td>
                         </tr>
                     <?php endif; ?>
                     </tbody>
@@ -745,6 +861,50 @@ document.addEventListener("keydown", function(event) {
         closeModal("applicationModal");
     }
 });
+
+/* Search the first application table by disaster name. */
+const disasterSearchInput = document.getElementById("disasterApplicationSearch");
+if (disasterSearchInput) {
+    disasterSearchInput.addEventListener("input", function() {
+        const searchTerm = this.value.trim().toLowerCase();
+        const rows = document.querySelectorAll("#allApplicationsTable .application-row");
+        let visibleCount = 0;
+
+        rows.forEach(function(row) {
+            const disasterName = row.dataset.disasterName || "";
+            const matches = disasterName.includes(searchTerm);
+            row.hidden = !matches;
+            if (matches) visibleCount++;
+        });
+
+        const noResultsRow = document.getElementById("noDisasterSearchResults");
+        if (noResultsRow) {
+            noResultsRow.hidden = visibleCount !== 0;
+        }
+    });
+}
+
+/* Search the second application table by volunteer name. */
+const approvedVolunteerSearchInput = document.getElementById("approvedVolunteerSearch");
+if (approvedVolunteerSearchInput) {
+    approvedVolunteerSearchInput.addEventListener("input", function() {
+        const searchTerm = this.value.trim().toLowerCase();
+        const rows = document.querySelectorAll("#approvedApplicationsTable .approved-application-row");
+        let visibleCount = 0;
+
+        rows.forEach(function(row) {
+            const volunteerName = row.dataset.volunteerName || "";
+            const matches = volunteerName.includes(searchTerm);
+            row.hidden = !matches;
+            if (matches) visibleCount++;
+        });
+
+        const noResultsRow = document.getElementById("noVolunteerSearchResults");
+        if (noResultsRow) {
+            noResultsRow.hidden = visibleCount !== 0;
+        }
+    });
+}
 
 /* Filter the volunteer directory by the computed volunteer status. */
 document.querySelectorAll(".filter-button").forEach(function(button) {
