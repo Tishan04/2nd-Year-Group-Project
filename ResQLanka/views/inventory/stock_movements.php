@@ -26,7 +26,8 @@ $districts = require __DIR__ . "/../../config/districts.php";
 
 $model = new InventoryItem();
 
-$items = $model->search($district);
+$items = $model->search($district, "", "", "", "expiry_asc");
+$today = date("Y-m-d");
 
 $movementModel = new InventoryMovement();
 
@@ -107,6 +108,7 @@ include __DIR__ . "/../layouts/navbar.php";
                     Inventory Item
 
                     <select
+                        id="movement-item"
                         name="item_id"
                         required
                     >
@@ -117,7 +119,8 @@ include __DIR__ . "/../layouts/navbar.php";
 
                         <?php foreach ($items as $i): ?>
 
-                            <option value="<?= (int) $i["item_id"] ?>">
+                            <option value="<?= (int) $i["item_id"] ?>"
+                                data-unavailable="<?= ((!empty($i["expiry_date"]) && $i["expiry_date"] < $today) || (float) $i["quantity"] <= 0) ? "1" : "0" ?>">
 
                                 <?= invE(
                                     $i["item_name"]
@@ -125,6 +128,8 @@ include __DIR__ . "/../layouts/navbar.php";
                                     . $i["quantity"]
                                     . " "
                                     . $i["unit"]
+                                    . " — " . $i["district"]
+                                    . " — " . ($i["expiry_date"] ? "Expires " . $i["expiry_date"] : "No expiry date")
                                 ) ?>
 
                             </option>
@@ -139,6 +144,7 @@ include __DIR__ . "/../layouts/navbar.php";
                     Movement Type
 
                     <select
+                        id="movement-type"
                         name="movement_type"
                         required
                     >
@@ -297,5 +303,25 @@ include __DIR__ . "/../layouts/navbar.php";
     </main>
 
 </div>
+
+<script>
+    const movementItem = document.getElementById("movement-item");
+    const movementType = document.getElementById("movement-type");
+
+    function updateDistributionChoices() {
+        const distributing = movementType.value === "distribution";
+        for (const option of movementItem.options) {
+            const unavailable = distributing && option.dataset.unavailable === "1";
+            option.disabled = unavailable;
+            option.hidden = unavailable;
+        }
+        if (movementItem.selectedOptions[0]?.disabled) {
+            movementItem.value = "";
+        }
+    }
+
+    movementType.addEventListener("change", updateDistributionChoices);
+    updateDistributionChoices();
+</script>
 
 <?php include __DIR__ . "/../layouts/footer.php"; ?>
