@@ -297,6 +297,16 @@ class InventoryItem
                 );
             }
 
+            if (
+                $type === "distribution"
+                && !empty($item["expiry_date"])
+                && $item["expiry_date"] < date("Y-m-d")
+            ) {
+                throw new RuntimeException(
+                    "Expired items cannot be distributed."
+                );
+            }
+
             $before = (float) $item["quantity"];
 
             $after = $type === "stock_in"
