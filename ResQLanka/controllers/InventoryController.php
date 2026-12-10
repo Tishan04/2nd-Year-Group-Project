@@ -82,7 +82,7 @@ try {
         }
 
         if ($id > 0) {
-            $model->save($data, $id, (int) $_SESSION["user_id"]);
+            $model->save($data, $id, (int) $_SESSION["user_id"], trim($_POST["notes"] ?? ""));
         } else {
             $data["created_by"] = (int) $_SESSION["user_id"];
             $model->save($data);
