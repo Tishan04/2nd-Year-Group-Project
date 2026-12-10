@@ -101,7 +101,7 @@ class InventoryItem
         return $row ?: null;
     }
 
-    public function save(array $d, ?int $id = null, ?int $userId = null): int
+    public function save(array $d, ?int $id = null, ?int $userId = null, string $notes = ""): int
     {
         $userId = $userId ?? (int) ($d["created_by"] ?? 0);
         if ($userId <= 0) {
@@ -110,7 +110,7 @@ class InventoryItem
 
         $this->conn->beginTransaction();
         try {
-            $savedId = $this->saveItem($d, $id, $userId);
+            $savedId = $this->saveItem($d, $id, $userId, trim($notes));
             $this->conn->commit();
             return $savedId;
         } catch (Throwable $e) {
@@ -121,7 +121,7 @@ class InventoryItem
         }
     }
 
-    private function saveItem(array $d, ?int $id, int $userId): int
+    private function saveItem(array $d, ?int $id, int $userId, string $notes): int
     {
         if ($id) {
             $lock = $this->conn->prepare("SELECT quantity FROM inventory_items WHERE item_id = :id FOR UPDATE");
@@ -150,7 +150,7 @@ class InventoryItem
 
             $stmt->execute($d);
 
-            $this->logSavedQuantity($id, $before, $userId, false);
+            $this->logSavedQuantity($id, $before, $userId, false, $notes);
             return $id;
         }
 
@@ -185,11 +185,15 @@ class InventoryItem
         return $newId;
     }
 
-    private function logSavedQuantity(int $id, float $before, int $userId, bool $isNew): void
+    private function logSavedQuantity(int $id, float $before, int $userId, bool $isNew, string $notes = ""): void
     {
         $stmt = $this->conn->prepare("SELECT quantity FROM inventory_items WHERE item_id = :id");
         $stmt->execute(["id" => $id]);
         $after = (float) $stmt->fetchColumn();
+
+        if ($after < $before && $notes === "") {
+            throw new RuntimeException("A reason is required when reducing stock.");
+        }
 
         if ($before === $after) {
             return;
@@ -209,7 +213,7 @@ class InventoryItem
             "quantity" => $after,
             "before" => $before,
             "after" => $after,
-            "notes" => $isNew ? "Initial inventory quantity" : "Quantity changed through item edit",
+            "notes" => $isNew ? "Initial inventory quantity" : ($notes !== "" ? $notes : "Quantity changed through item edit"),
             "user" => $userId
         ]);
     }
@@ -365,6 +369,11 @@ class InventoryItem
                         ? $before - $amount
                         : $amount
                 );
+
+            $notes = trim($notes);
+            if (($type === "distribution" || $after < $before) && $notes === "") {
+                throw new RuntimeException("A reason is required when reducing stock.");
+            }
 
             if ($after < 0) {
                 throw new RuntimeException(
