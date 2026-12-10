@@ -101,9 +101,36 @@ class InventoryItem
         return $row ?: null;
     }
 
-    public function save(array $d, ?int $id = null): int
+    public function save(array $d, ?int $id = null, ?int $userId = null): int
+    {
+        $userId = $userId ?? (int) ($d["created_by"] ?? 0);
+        if ($userId <= 0) {
+            throw new RuntimeException("An administrator is required to save inventory.");
+        }
+
+        $this->conn->beginTransaction();
+        try {
+            $savedId = $this->saveItem($d, $id, $userId);
+            $this->conn->commit();
+            return $savedId;
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    private function saveItem(array $d, ?int $id, int $userId): int
     {
         if ($id) {
+            $lock = $this->conn->prepare("SELECT quantity FROM inventory_items WHERE item_id = :id FOR UPDATE");
+            $lock->execute(["id" => $id]);
+            $previous = $lock->fetch();
+            if (!$previous) {
+                throw new RuntimeException("Inventory item not found.");
+            }
+            $before = (float) $previous["quantity"];
             $sql = "
                 UPDATE inventory_items
                 SET
@@ -123,6 +150,7 @@ class InventoryItem
 
             $stmt->execute($d);
 
+            $this->logSavedQuantity($id, $before, $userId, false);
             return $id;
         }
 
@@ -152,7 +180,38 @@ class InventoryItem
         $stmt = $this->conn->prepare($sql);
         $stmt->execute($d);
 
-        return (int) $this->conn->lastInsertId();
+        $newId = (int) $this->conn->lastInsertId();
+        $this->logSavedQuantity($newId, 0, $userId, true);
+        return $newId;
+    }
+
+    private function logSavedQuantity(int $id, float $before, int $userId, bool $isNew): void
+    {
+        $stmt = $this->conn->prepare("SELECT quantity FROM inventory_items WHERE item_id = :id");
+        $stmt->execute(["id" => $id]);
+        $after = (float) $stmt->fetchColumn();
+
+        if ($before === $after) {
+            return;
+        }
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO inventory_movements (
+                item_id, movement_type, quantity, quantity_before,
+                quantity_after, notes, performed_by
+            ) VALUES (
+                :id, :type, :quantity, :before, :after, :notes, :user
+            )
+        ");
+        $stmt->execute([
+            "id" => $id,
+            "type" => $isNew ? "stock_in" : "adjustment",
+            "quantity" => $after,
+            "before" => $before,
+            "after" => $after,
+            "notes" => $isNew ? "Initial inventory quantity" : "Quantity changed through item edit",
+            "user" => $userId
+        ]);
     }
 
     public function delete(int $id, ?string $district = null): bool
