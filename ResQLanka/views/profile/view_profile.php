@@ -94,8 +94,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
 $user = $adminObj->getById($userId);
 
 $fullName = $_SESSION["name"] ?? (($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
-$tier = $user['tier'] ?? "Silver";
-$points = $user['points'] ?? "750";
+
+$tier = $user['tier'] ?? "Bronze";
+$points = (int) ($user['points'] ?? 0);
+
+// Keep the session values synchronized with the database.
+$_SESSION["tier"] = $tier;
+$_SESSION["points"] = $points;
+
+// Calculate progress towards the next tier.
+switch ($tier) {
+    case "Bronze":
+        $nextTier = "Silver";
+        $nextTierPoints = 500;
+        break;
+
+    case "Silver":
+        $nextTier = "Gold";
+        $nextTierPoints = 1500;
+        break;
+
+    case "Gold":
+        $nextTier = "Platinum";
+        $nextTierPoints = 3000;
+        break;
+
+    case "Platinum":
+        $nextTier = null;
+        $nextTierPoints = 3000;
+        break;
+
+    default:
+        $tier = "Bronze";
+        $nextTier = "Silver";
+        $nextTierPoints = 500;
+        break;
+}
+
+$progressPercentage = $nextTier === null
+    ? 100
+    : min(100, ($points / $nextTierPoints) * 100);
+
+$pointsRemaining = $nextTier === null
+    ? 0
+    : max(0, $nextTierPoints - $points);
+
+$firstName = explode(" ", trim($fullName))[0];
 
 function escape($value)
 {
@@ -261,7 +305,7 @@ include __DIR__ . "/../layouts/navbar.php";
                     </div>
 
                     <div class="current-tier-box">
-                        <div class="tier-badge badge-silver">
+                        <div class="tier-badge badge-<?= strtolower(escape($tier)) ?>">
                             <i class="fa-solid fa-star"></i>
                         </div>
                         <div class="tier-details">
@@ -270,12 +314,31 @@ include __DIR__ . "/../layouts/navbar.php";
                             
                             <div class="progress-wrapper">
                                 <div class="progress-info">
-                                    <strong><?= escape($points) ?> / 1,500 XP</strong>
+                                     <?php if ($nextTier !== null): ?>
+                                        <strong>
+                                           <?= escape($points) ?> / <?= escape($nextTierPoints) ?> XP
+                                        </strong>
+                                     <?php else: ?>
+                                        <strong>
+                                            <?= escape($points) ?> XP
+                                        </strong>
+                                    <?php endif; ?> 
                                 </div>
                                 <div class="progress-bar">
-                                    <div class="progress-fill" style="width: 50%;"></div>
+                                    <div
+                                         class="progress-fill"
+                                         style="width: <?= escape(round($progressPercentage, 2)) ?>%;"
+                                    ></div>
                                 </div>
-                                <span class="progress-hint"><i class="fa-solid fa-star"></i> 750 XP to reach Gold Tier</span>
+                                <span class="progress-hint">
+                                    <i class="fa-solid fa-star"></i>
+
+                                    <?php if ($nextTier !== null): ?>
+                                      <?= escape($pointsRemaining) ?> XP to reach <?= escape($nextTier) ?> Tier
+                                    <?php else: ?>
+                                      Congratulations! You have reached the highest tier.
+                                    <?php endif; ?>
+                                </span>              
                             </div>
                         </div>
                     </div>
@@ -286,25 +349,25 @@ include __DIR__ . "/../layouts/navbar.php";
                             <a href="#">View All Tiers</a>
                         </div>
                         <div class="tier-steps">
-                            <div class="step">
+                            <div class="step <?= $tier === 'Bronze' ? 'active' : '' ?>">
                                 <div class="mini-badge bronze"><i class="fa-solid fa-star"></i></div>
                                 <strong>Bronze</strong>
                                 <span>0 - 499 XP</span>
                             </div>
                             <i class="fa-solid fa-arrow-right-long step-arrow"></i>
-                            <div class="step active">
+                            <div class="step <?= $tier === 'Silver' ? 'active' : '' ?>">
                                 <div class="mini-badge silver"><i class="fa-solid fa-star"></i></div>
                                 <strong>Silver</strong>
                                 <span>500 - 1,499 XP</span>
                             </div>
                             <i class="fa-solid fa-arrow-right-long step-arrow"></i>
-                            <div class="step">
+                            <div class="step <?= $tier === 'Gold' ? 'active' : '' ?>">
                                 <div class="mini-badge gold"><i class="fa-solid fa-star"></i></div>
                                 <strong>Gold</strong>
                                 <span>1,500 - 2,999 XP</span>
                             </div>
                             <i class="fa-solid fa-arrow-right-long step-arrow"></i>
-                            <div class="step">
+                            <div class="step <?= $tier === 'Platinum' ? 'active' : '' ?>">
                                 <div class="mini-badge platinum"><i class="fa-solid fa-star"></i></div>
                                 <strong>Platinum</strong>
                                 <span>3,000+ XP</span>
