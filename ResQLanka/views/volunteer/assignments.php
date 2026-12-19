@@ -70,6 +70,8 @@ try {
      *
      * Soft-deleted assignments are still included here so that
      * existing application history remains visible to the volunteer.
+     *
+     * Certificate information is loaded using LEFT JOIN.
      */
 
     $sql = "
@@ -101,6 +103,11 @@ try {
             app.agreed_to_terms,
             app.status AS application_status,
             app.applied_at,
+            app.completed_at,
+
+            cert.certificate_id,
+            cert.certificate_number,
+            cert.issued_at AS certificate_issued_at,
 
             d.title AS disaster_title,
             d.disaster_type,
@@ -116,6 +123,10 @@ try {
 
         INNER JOIN DISASTER d
             ON va.disaster_id = d.disaster_id
+
+        LEFT JOIN volunteer_certificates cert
+            ON cert.application_id = app.application_id
+            AND cert.user_id = app.user_id
 
         WHERE app.user_id = :user_id
 
@@ -771,6 +782,27 @@ $firstName = explode(" ", trim($fullName))[0];
                                 <i class="fa-solid fa-chevron-right"></i>
 
                             </button>
+
+
+                            <!-- DOWNLOAD CERTIFICATE BUTTON -->
+
+                            <?php if (
+                                strtolower(trim($application["application_status"] ?? "")) === "completed"
+                                && !empty($application["certificate_id"])
+                            ): ?>
+
+                                <a
+                                    href="../certificates/download_certificate.php?certificate_id=<?= escape($application["certificate_id"]) ?>"
+                                    class="view-button certificate-button"
+                                >
+
+                                    <i class="fa-solid fa-download"></i>
+
+                                    Download Certificate
+
+                                </a>
+
+                            <?php endif; ?>
 
                         </div>
 

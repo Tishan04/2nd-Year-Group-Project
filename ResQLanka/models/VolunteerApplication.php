@@ -2,6 +2,7 @@
 <?php
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/UserTier.php";
 
 class VolunteerApplication
 {
@@ -381,10 +382,17 @@ class VolunteerApplication
                 a.location AS assignment_location,
                 a.start_date,
                 a.end_date,
-                a.status AS assignment_status
+                a.status AS assignment_status,
+                cert.certificate_id,
+                cert.certificate_number,
+                cert.issued_at AS certificate_issued_at
             FROM volunteer_application app
             INNER JOIN volunteer_assignment a
                 ON a.assignment_id = app.assignment_id
+            LEFT JOIN volunteer_certificates cert
+                ON cert.application_id = app.application_id
+               AND cert.user_id = app.user_id
+               AND cert.assignment_id = app.assignment_id
             WHERE app.user_id = :user_id
             ORDER BY app.applied_at DESC
         ";
@@ -627,17 +635,17 @@ class VolunteerApplication
              * from exceeding its volunteer capacity simultaneously.
              */
             $lockAssignmentSql = "
-    SELECT
-        a.volunteers_needed,
-        a.status AS assignment_status,
-        a.application_deadline,
-        d.status AS disaster_status
-    FROM volunteer_assignment a
-    INNER JOIN disaster d
-        ON d.disaster_id = a.disaster_id
-    WHERE a.assignment_id = :assignment_id
-    FOR UPDATE
-";
+                SELECT
+                   a.volunteers_needed,
+                   a.status AS assignment_status,
+                   a.application_deadline,
+                   d.status AS disaster_status
+                FROM volunteer_assignment a
+                INNER JOIN disaster d
+                ON d.disaster_id = a.disaster_id
+                WHERE a.assignment_id = :assignment_id
+                FOR UPDATE
+            ";
 
             $lockAssignmentStmt =
                 $this->conn->prepare($lockAssignmentSql);
@@ -802,21 +810,20 @@ class VolunteerApplication
         }
 
         if (trim($district) === "") {
-            throw new RuntimeException(
-                "District information is missing."
-            );
+            throw new RuntimeException("District information is missing.");
         }
 
         try {
             $this->conn->beginTransaction();
 
             /*
-             * Find the exact application and verify that its linked
-             * disaster belongs to the logged-in administrator's district.
+             * Find the application and verify its district.
              */
             $lookupSql = "
                 SELECT
-                    app.assignment_id
+                    app.assignment_id,
+                    app.user_id,
+                    a.assignment_category
                 FROM volunteer_application app
                 INNER JOIN volunteer_assignment a
                     ON a.assignment_id = app.assignment_id
@@ -841,12 +848,46 @@ class VolunteerApplication
                 );
             }
 
+            if ($lookup["user_id"] === null) {
+                throw new RuntimeException(
+                    "Cannot award points because the volunteer user ID is missing."
+                );
+            }
+
             $assignmentId = (int) $lookup["assignment_id"];
+            $userId = (int) $lookup["user_id"];
+
+            $assignmentCategory = strtolower(
+                trim((string) $lookup["assignment_category"])
+            );
 
             /*
-             * Lock the assignment first, then lock the exact application.
-             * This keeps concurrent completion requests from changing the
-             * same application more than once.
+             * Points awarded according to assignment category.
+             */
+            $pointsByCategory = [
+                "rescue" => 100,
+                "medical assistance" => 100,
+                "relief distribution" => 75,
+                "food distribution" => 75,
+                "clean-up" => 75,
+                "shelter support" => 50,
+                "other" => 50
+            ];
+
+            if (!isset($pointsByCategory[$assignmentCategory])) {
+                throw new RuntimeException(
+                    "Invalid assignment category. Points cannot be awarded."
+                );
+            }
+
+            $pointsToAward = $pointsByCategory[$assignmentCategory];
+
+            if ($userId <= 0) {
+                throw new RuntimeException("Invalid volunteer user ID.");
+            }
+
+            /*
+             * Lock the assignment row.
              */
             $lockAssignmentSql = "
                 SELECT assignment_id
@@ -864,8 +905,11 @@ class VolunteerApplication
                 throw new RuntimeException("Assignment not found.");
             }
 
+            /*
+             * Lock the application and verify its current status.
+             */
             $applicationSql = "
-                SELECT application_id, status
+                SELECT application_id, user_id, status
                 FROM volunteer_application
                 WHERE application_id = :application_id
                   AND assignment_id = :assignment_id
@@ -884,10 +928,6 @@ class VolunteerApplication
                 throw new RuntimeException("Application not found.");
             }
 
-            /*
-             * Only an Approved application can be completed.
-             * In Progress, Pending, Rejected and Completed are not accepted.
-             */
             if ($application["status"] !== "Approved") {
                 if ($application["status"] === "Completed") {
                     throw new RuntimeException(
@@ -900,13 +940,48 @@ class VolunteerApplication
                 );
             }
 
+            if (
+                $application["user_id"] === null ||
+                (int) $application["user_id"] !== $userId
+            ) {
+                throw new RuntimeException(
+                    "The volunteer information does not match the application."
+                );
+            }
+
             /*
-             * The status condition is repeated in the UPDATE as a final
-             * safeguard. Exactly one application row must be changed.
+             * Check whether this volunteer already received
+             * points for this assignment.
+             */
+            $duplicateSql = "
+                SELECT history_id
+                FROM volunteer_points_history
+                WHERE user_id = :user_id
+                  AND assignment_id = :assignment_id
+                LIMIT 1
+            ";
+
+            $duplicateStmt = $this->conn->prepare($duplicateSql);
+            $duplicateStmt->execute([
+                "user_id" => $userId,
+                "assignment_id" => $assignmentId
+            ]);
+
+            if ($duplicateStmt->fetch(PDO::FETCH_ASSOC)) {
+                throw new RuntimeException(
+                    "This volunteer has already received points for this assignment."
+                );
+            }
+
+            /*
+             * Mark the application as completed and save
+             * the actual completion date.
              */
             $updateSql = "
                 UPDATE volunteer_application
-                SET status = 'Completed'
+                SET
+                    status = 'Completed',
+                    completed_at = CURRENT_TIMESTAMP
                 WHERE application_id = :application_id
                   AND assignment_id = :assignment_id
                   AND status = 'Approved'
@@ -920,15 +995,115 @@ class VolunteerApplication
 
             if ($updateStmt->rowCount() !== 1) {
                 throw new RuntimeException(
-                    "The application could not be marked as completed. It may already have been updated."
+                    "The application could not be marked as completed."
                 );
             }
 
+            /*
+             * Generate a certificate number for this application.
+             */
+
+            $completionYear = date("Y");
+            $certificateNumber =
+                "RL-CERT-" .
+                $completionYear .
+                "-" .
+                str_pad(
+                    (string) $applicationId,
+                    8,
+                    "0",
+                    STR_PAD_LEFT
+                );
+
+            /*
+             * Create the certificate record.
+             * issued_at is populated automatically by MySQL.
+             */
+            $certificateSql = "
+                INSERT INTO volunteer_certificates (
+                    certificate_number,
+                    application_id,
+                    user_id,
+                    assignment_id
+                )
+                VALUES (
+                    :certificate_number,
+                    :application_id,
+                    :user_id,
+                    :assignment_id
+                )
+            ";
+
+            $certificateStmt = $this->conn->prepare($certificateSql);
+            $certificateStmt->execute([
+                "certificate_number" => $certificateNumber,
+                "application_id" => $applicationId,
+                "user_id" => $userId,
+                "assignment_id" => $assignmentId
+            ]);
+
+            /*
+             * Award points according to the assignment category.
+             */
+            $pointsSql = "
+                UPDATE users
+                SET points = points + :points
+                WHERE user_id = :user_id
+            ";
+
+            $pointsStmt = $this->conn->prepare($pointsSql);
+            $pointsStmt->execute([
+                "points" => $pointsToAward,
+                "user_id" => $userId
+            ]);
+
+            if ($pointsStmt->rowCount() !== 1) {
+                throw new RuntimeException(
+                    "Volunteer points could not be updated."
+                );
+            }
+
+            /*
+             * Record the points transaction.
+             */
+            $historySql = "
+                INSERT INTO volunteer_points_history (
+                    user_id,
+                    assignment_id,
+                    application_id,
+                    points_awarded
+                )
+                VALUES (
+                    :user_id,
+                    :assignment_id,
+                    :application_id,
+                    :points_awarded
+                )
+            ";
+
+            $historyStmt = $this->conn->prepare($historySql);
+            $historyStmt->execute([
+                "user_id" => $userId,
+                "assignment_id" => $assignmentId,
+                "application_id" => $applicationId,
+                "points_awarded" => $pointsToAward
+            ]);
+
+            /*
+             * Update the volunteer's tier after awarding points.
+             */
+            $tierModel = new UserTier($this->conn);
+            $tierModel->updateTierForUser($userId);
+
+            /*
+             * Commit all operations together.
+             */
             $this->conn->commit();
 
             return true;
 
         } catch (Throwable $e) {
+
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
@@ -936,6 +1111,7 @@ class VolunteerApplication
             throw $e;
         }
     }
+
 
     /*
      * Count completed applications for one volunteer.
@@ -980,4 +1156,41 @@ class VolunteerApplication
 
         return (int) $stmt->fetchColumn();
     }
+
+
+/*
+ * Get points history for one volunteer.
+ * Newest points award appears first.
+ */
+    public function getPointsHistoryForVolunteer(int $userId): array
+    {
+        if ($userId <= 0) {
+        throw new RuntimeException("Invalid volunteer ID.");
+        }
+
+        $sql = "
+         SELECT
+            ph.history_id,
+            ph.user_id,
+            ph.assignment_id,
+            ph.application_id,
+            ph.points_awarded,
+            ph.awarded_at,
+            a.title AS assignment_title
+         FROM volunteer_points_history ph
+         INNER JOIN volunteer_assignment a
+            ON a.assignment_id = ph.assignment_id
+         WHERE ph.user_id = :user_id
+         ORDER BY ph.awarded_at DESC, ph.history_id DESC
+        ";
+
+        $stmt = $this->conn->prepare($sql);
+
+        $stmt->execute([
+         "user_id" => $userId
+        ]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
 }
