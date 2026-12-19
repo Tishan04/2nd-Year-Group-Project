@@ -187,11 +187,24 @@ include __DIR__ . "/../layouts/sidebar.php";
                 Assignment Points
             </h3>
 
-            <a href="../profile/view_profile.php">
-                View points
-                <i class="fa-solid fa-arrow-right"></i>
-            </a>
-            <a href="../profile/points_history.php">
+            <div class="points-primary-links" style="display: flex !important;
+            flex-direction: row !important;
+            justify-content: flex-start !important;
+            align-items: center !important;
+            gap: 15px !important;">
+
+
+
+                <a href="../profile/view_profile.php">
+                    View points
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+                <a href="../certificates/my_certificates.php">
+                    My Certificates
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            </div>        
+            <a href="../profile/points_history.php" class="points-history-link">
                Points History
                <i class="fa-solid fa-arrow-right"></i>
             </a>
