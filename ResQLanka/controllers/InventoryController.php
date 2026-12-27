@@ -116,7 +116,7 @@ try {
         if (
             !in_array(
                 $type,
-                ["stock_in", "distribution", "adjustment"],
+                ["stock_in", "distribution", "adjustment", "damaged", "lost", "expired"],
                 true
             )
             || $amount < 0

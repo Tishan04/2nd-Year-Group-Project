@@ -140,7 +140,7 @@ include __DIR__ . "/../layouts/navbar.php";
 
                     <select
                         name="movement_type"
-                        onchange="this.form.elements.notes.required = this.value === 'distribution';"
+                        onchange="this.form.elements.notes.required = ['distribution', 'damaged', 'lost', 'expired'].includes(this.value);"
                         required
                     >
 
@@ -155,6 +155,9 @@ include __DIR__ . "/../layouts/navbar.php";
                         <option value="adjustment">
                             Set Exact Quantity
                         </option>
+                        <option value="damaged">Write-off – Damaged</option>
+                        <option value="lost">Write-off – Lost</option>
+                        <option value="expired">Write-off – Expired</option>
 
                     </select>
 
@@ -240,7 +243,7 @@ include __DIR__ . "/../layouts/navbar.php";
                                                 str_replace(
                                                     "_",
                                                     " ",
-                                                    $m["movement_type"]
+                                                    (preg_match('/^\\[Write-off: (Damaged|Lost|Expired)\\] /', $m["notes"] ?? "", $match) && $m["movement_type"] === "adjustment") ? "Write-off: " . $match[1] : $m["movement_type"]
                                                 )
                                             )
                                         ) ?>
