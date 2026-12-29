@@ -27,87 +27,80 @@ $model = new InventoryItem();
 
 $db = (new Database())->connect();
 
+if ($role === "district_admin" && $district === "") {
+    http_response_code(403);
+    exit("No district assigned.");
+}
+
+$error = "";
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    try {
+        $act = $_POST["request_action"] ?? "";
+        $db->beginTransaction();
 
-    $act = $_POST["request_action"] ?? "";
-
-    if ($act === "create") {
-
-        $itemId = (int) ($_POST["item_id"] ?? 0);
-
-        $item = $model->find($itemId);
-
-        if (
-            $item
-            && (
-                $role === "super_admin"
-                || $item["district"] === $district
-            )
-        ) {
-
-            $st = $db->prepare(
-                "
-                INSERT INTO inventory_replacement_requests (
-                    item_id,
-                    district,
-                    requested_quantity,
-                    reason,
-                    requested_by
-                )
-                VALUES (?, ?, ?, ?, ?)
-                "
-            );
-
-            $st->execute([
-                $itemId,
-                $item["district"],
-                (float) $_POST["requested_quantity"],
-                trim($_POST["reason"]),
-                (int) $_SESSION["user_id"]
-            ]);
+        if ($act === "create") {
+            $itemId = (int) ($_POST["item_id"] ?? 0);
+            $quantity = filter_var($_POST["requested_quantity"] ?? "", FILTER_VALIDATE_FLOAT);
+            $reason = trim($_POST["reason"] ?? "");
+            if ($quantity === false || !is_finite($quantity) || $quantity <= 0 || $reason === "") {
+                throw new RuntimeException("Enter a positive quantity and a reason.");
+            }
+            $st = $db->prepare("SELECT * FROM inventory_items WHERE item_id = ? AND is_archived = 0 FOR UPDATE");
+            $st->execute([$itemId]);
+            $item = $st->fetch();
+            if (!$item || ($role !== "super_admin" && $item["district"] !== $district)) {
+                throw new RuntimeException("Item unavailable or unauthorized.");
+            }
+            $st = $db->prepare("INSERT INTO inventory_replacement_requests
+                (item_id, district, requested_quantity, reason, requested_by)
+                VALUES (?, ?, ?, ?, ?)");
+            $st->execute([$itemId, $item["district"], $quantity, $reason, (int) $_SESSION["user_id"]]);
+        } elseif ($act === "review" && $role === "super_admin") {
+            $id = (int) ($_POST["request_id"] ?? 0);
+            $status = $_POST["status"] ?? "";
+            $st = $db->prepare("SELECT * FROM inventory_replacement_requests WHERE request_id = ? FOR UPDATE");
+            $st->execute([$id]);
+            $request = $st->fetch();
+            $allowed = ["Pending" => ["Approved", "Rejected"], "Approved" => ["Fulfilled"]];
+            if (!$request || !in_array($status, $allowed[$request["status"]] ?? [], true)) {
+                throw new RuntimeException("Invalid request status transition.");
+            }
+            if ($status === "Fulfilled") {
+                $st = $db->prepare("SELECT * FROM inventory_items WHERE item_id = ? AND is_archived = 0 FOR UPDATE");
+                $st->execute([$request["item_id"]]);
+                $item = $st->fetch();
+                $quantity = (float) $request["requested_quantity"];
+                if (!$item || $item["district"] !== $request["district"] || !is_finite($quantity) || $quantity <= 0) {
+                    throw new RuntimeException("Cannot replenish this item.");
+                }
+                if (!empty($item["expiry_date"]) && $item["expiry_date"] < date("Y-m-d")) {
+                    throw new RuntimeException("Update the expired item's expiry date before replenishing.");
+                }
+                $before = (float) $item["quantity"];
+                $st = $db->prepare("UPDATE inventory_items SET quantity = quantity + ? WHERE item_id = ?");
+                $st->execute([$quantity, $item["item_id"]]);
+                $st = $db->prepare("SELECT quantity FROM inventory_items WHERE item_id = ?");
+                $st->execute([$item["item_id"]]);
+                $after = (float) $st->fetchColumn();
+                $st = $db->prepare("INSERT INTO inventory_movements
+                    (item_id, movement_type, quantity, quantity_before, quantity_after, notes, performed_by)
+                    VALUES (?, 'stock_in', ?, ?, ?, ?, ?)");
+                $st->execute([$item["item_id"], $after - $before, $before, $after, "Replenishment request #" . $id, (int) $_SESSION["user_id"]]);
+            }
+            $st = $db->prepare("UPDATE inventory_replacement_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE request_id = ?");
+            $st->execute([$status, (int) $_SESSION["user_id"], $id]);
+        } else {
+            throw new RuntimeException("Invalid request action.");
         }
-    }
-
-    if (
-        $role === "super_admin"
-        && $act === "review"
-    ) {
-
-        $status = $_POST["status"] ?? "";
-
-        if (
-            in_array(
-                $status,
-                [
-                    "Approved",
-                    "Rejected",
-                    "Fulfilled"
-                ],
-                true
-            )
-        ) {
-
-            $st = $db->prepare(
-                "
-                UPDATE inventory_replacement_requests
-                SET
-                    status = ?,
-                    reviewed_by = ?,
-                    reviewed_at = NOW()
-                WHERE request_id = ?
-                "
-            );
-
-            $st->execute([
-                $status,
-                (int) $_SESSION["user_id"],
-                (int) $_POST["request_id"]
-            ]);
+        $db->commit();
+        header("Location: replacement_requests.php");
+        exit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
         }
+        $error = $e instanceof PDOException ? "Unable to save the request." : $e->getMessage();
     }
-
-    header("Location: replacement_requests.php");
-    exit();
 }
 
 $items = $model->search($district);
@@ -180,6 +173,9 @@ include __DIR__ . "/../layouts/navbar.php";
 
         </section>
 
+        <?php if ($error !== ""): ?>
+            <div class="notice error"><?= invE($error) ?></div>
+        <?php endif; ?>
         <section class="movement-grid">
 
             <form
@@ -334,22 +330,12 @@ include __DIR__ . "/../layouts/navbar.php";
                                                 >
 
                                                 <select name="status">
-
-                                                    <option>
-                                                        Approved
-                                                    </option>
-
-                                                    <option>
-                                                        Rejected
-                                                    </option>
-
-                                                    <option>
-                                                        Fulfilled
-                                                    </option>
-
+                                                    <?php foreach ((["Pending" => ["Approved", "Rejected"], "Approved" => ["Fulfilled"]][$r["status"]] ?? []) as $next): ?>
+                                                        <option><?= invE($next) ?></option>
+                                                    <?php endforeach; ?>
                                                 </select>
 
-                                                <button>
+                                                <button <?= in_array($r["status"], ["Pending", "Approved"], true) ? "" : "disabled" ?>>
                                                     Update
                                                 </button>
 
