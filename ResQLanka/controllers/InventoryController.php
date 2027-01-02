@@ -96,16 +96,21 @@ try {
         );
     }
 
-    if ($action === "delete") {
-        $model->delete(
-            (int) ($_POST["item_id"] ?? 0),
-            $districtLock
-        );
-
-        invRedirect(
-            "inventory_list.php",
-            "Inventory item deleted."
-        );
+    if (in_array($action, ["delete", "restore"], true)) {
+        if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+            throw new RuntimeException("Invalid request method.");
+        }
+        if ($districtLock === "") {
+            throw new RuntimeException("No district assigned.");
+        }
+        $id = (int) ($_POST["item_id"] ?? 0);
+        $ok = $action === "restore"
+            ? $model->restore($id, $districtLock)
+            : $model->delete($id, $districtLock);
+        if (!$ok) {
+            throw new RuntimeException("Item unavailable, unauthorized, or still has stock.");
+        }
+        invRedirect("inventory_list.php", $action === "restore" ? "Inventory item restored." : "Inventory item archived.");
     }
 
     if ($action === "movement") {

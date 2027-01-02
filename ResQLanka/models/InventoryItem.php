@@ -18,7 +18,7 @@ class InventoryItem
         string $status = "",
         string $sort = "name_asc"
     ): array {
-        $where = ["1=1"];
+        $where = [$status === "archived" ? "is_archived = 1" : "is_archived = 0"];
         $params = [];
 
         if ($district !== "") {
@@ -68,6 +68,7 @@ class InventoryItem
         $sql = "
             SELECT *,
                 CASE
+                    WHEN is_archived = 1 THEN 'Archived'
                     WHEN expiry_date IS NOT NULL
                          AND expiry_date < CURDATE()
                         THEN 'Expired'
@@ -89,7 +90,7 @@ class InventoryItem
     public function find(int $id): ?array
     {
         $stmt = $this->conn->prepare(
-            "SELECT * FROM inventory_items WHERE item_id = :id"
+            "SELECT * FROM inventory_items WHERE item_id = :id AND is_archived = 0"
         );
 
         $stmt->execute([
@@ -124,7 +125,7 @@ class InventoryItem
     private function saveItem(array $d, ?int $id, int $userId, string $notes): int
     {
         if ($id) {
-            $lock = $this->conn->prepare("SELECT quantity FROM inventory_items WHERE item_id = :id FOR UPDATE");
+            $lock = $this->conn->prepare("SELECT quantity FROM inventory_items WHERE item_id = :id AND is_archived = 0 FOR UPDATE");
             $lock->execute(["id" => $id]);
             $previous = $lock->fetch();
             if (!$previous) {
@@ -221,8 +222,8 @@ class InventoryItem
     public function delete(int $id, ?string $district = null): bool
     {
         $sql = "
-            DELETE FROM inventory_items
-            WHERE item_id = :id
+            UPDATE inventory_items SET is_archived = 1
+            WHERE item_id = :id AND is_archived = 0 AND quantity = 0
         ";
 
         if ($district !== null) {
@@ -241,6 +242,19 @@ class InventoryItem
 
         $stmt->execute($params);
 
+        return $stmt->rowCount() > 0;
+    }
+
+    public function restore(int $id, ?string $district = null): bool
+    {
+        $sql = "UPDATE inventory_items SET is_archived = 0 WHERE item_id = :id AND is_archived = 1";
+        $params = ["id" => $id];
+        if ($district !== null) {
+            $sql .= " AND district = :district";
+            $params["district"] = $district;
+        }
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
         return $stmt->rowCount() > 0;
     }
 
@@ -274,8 +288,8 @@ class InventoryItem
     public function stats(?string $district = null): array
     {
         $where = $district
-            ? " WHERE district = :district"
-            : "";
+            ? " WHERE is_archived = 0 AND district = :district"
+            : " WHERE is_archived = 0";
 
         $sql = "
             SELECT
@@ -331,7 +345,7 @@ class InventoryItem
             $sql = "
                 SELECT *
                 FROM inventory_items
-                WHERE item_id = :id
+                WHERE item_id = :id AND is_archived = 0
             ";
 
             if ($district !== null) {

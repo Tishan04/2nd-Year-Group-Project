@@ -235,7 +235,8 @@ $message = trim($_GET["message"] ?? "");
 
             <select name="status">
 
-                <option value="">All status</option>
+                <option value="">All active items</option>
+                <option value="archived" <?= $status === "archived" ? "selected" : "" ?>>Archived items</option>
 
                 <option
                     value="stock"
@@ -408,14 +409,16 @@ $message = trim($_GET["message"] ?? "");
 
                                     <div class="row-actions">
 
+                                        <?php if ($status !== "archived"): ?>
                                         <a href="edit_item.php?id=<?= (int) $item["item_id"] ?>">
                                             <i class="fa-solid fa-pen"></i>
                                         </a>
+                                        <?php endif; ?>
 
                                         <form
                                             method="post"
-                                            action="../../controllers/InventoryController.php?action=delete"
-                                            onsubmit="return confirm('Delete this inventory item?');"
+                                            action="../../controllers/InventoryController.php?action=<?= $status === "archived" ? "restore" : "delete" ?>"
+                                            onsubmit="return confirm('<?= $status === "archived" ? "Restore this item?" : "Archive this item? Stock must be zero." ?>');"
                                         >
 
                                             <input
@@ -424,8 +427,8 @@ $message = trim($_GET["message"] ?? "");
                                                 value="<?= (int) $item["item_id"] ?>"
                                             >
 
-                                            <button>
-                                                <i class="fa-solid fa-trash"></i>
+                                            <button title="<?= $status === "archived" ? "Restore" : "Archive" ?>" <?= $status !== "archived" && (float) $item["quantity"] !== 0.0 ? "disabled" : "" ?>>
+                                                <i class="fa-solid <?= $status === "archived" ? "fa-rotate-left" : "fa-box-archive" ?>"></i>
                                             </button>
 
                                         </form>
