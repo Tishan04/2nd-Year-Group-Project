@@ -474,3 +474,17 @@ td small {
         width: 100% !important;
     }
 }
+
+.inventory-report .report-filters { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+@media print {
+    body:has(.inventory-report) { background: white !important; }
+    body:has(.inventory-report) .app-layout > :not(.inventory-report),
+    .inventory-report .report-filters { display: none !important; }
+    .inventory-report { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+    .inventory-report .inventory-hero, .inventory-report .inventory-table-card,
+    .inventory-report .inventory-stats article { box-shadow: none; border-radius: 0; }
+    .inventory-report .table-wrap, .inventory-report .inventory-table-card { overflow: visible; }
+    .inventory-report thead { display: table-header-group; }
+    .inventory-report tr { break-inside: avoid; }
+    .inventory-report td, .inventory-report th { color: black; white-space: normal; }
+}

@@ -19,19 +19,56 @@ $role = $_SESSION["role"];
 
 $district = $role === "district_admin"
     ? trim((string) ($_SESSION["district"] ?? ""))
-    : trim((string) ($_GET["district"] ?? ""));
+    : (is_string($_GET["district"] ?? null) ? trim($_GET["district"]) : "");
 
 $districts = require __DIR__ . "/../../config/districts.php";
 
 $model = new InventoryItem();
 
-$items = $model->search($district);
+if ($role === "district_admin" && $district === "") {
+    http_response_code(403);
+    exit("No district assigned.");
+}
+$category = is_string($_GET["category"] ?? null) ? trim($_GET["category"]) : "";
+$status = is_string($_GET["status"] ?? null) ? $_GET["status"] : "";
+if (!in_array($status, ["", "stock", "low", "expired"], true)) {
+    http_response_code(400);
+    exit("Invalid stock status.");
+}
+$categories = $model->categories($district !== "" ? $district : null);
+$items = $model->search($district, "", $category, $status);
+$stats = ["total_items" => count($items), "low_stock" => 0, "expired" => 0, "in_stock" => 0];
+foreach ($items as $item) {
+    $key = ["Low stock" => "low_stock", "Expired" => "expired", "In stock" => "in_stock"][$item["item_status"]] ?? null;
+    if ($key !== null) {
+        $stats[$key]++;
+    }
+}
+$filters = ["district" => $district, "category" => $category, "status" => $status];
+$generated = date("Y-m-d H:i", time());
 
-$stats = $model->stats(
-    $district !== ""
-        ? $district
-        : null
-);
+function reportCsvCell($value): string
+{
+    $value = (string) $value;
+    return preg_match('/^[\\x00-\\x20]*[=+@-]|^[\\t\\r\\n]/', $value) ? "'" . $value : $value;
+}
+
+if (($_GET["export"] ?? "") === "csv") {
+    header("Content-Type: text/csv; charset=UTF-8");
+    header('Content-Disposition: attachment; filename="ResQLanka_Inventory_' . date("Y-m-d") . '.csv"');
+    header("Cache-Control: no-store");
+    $out = fopen("php://output", "w");
+    fwrite($out, "\\xEF\\xBB\\xBF");
+    fputcsv($out, ["Item", "Category", "District", "Quantity", "Unit", "Expiry", "Status"], ",", '"', "");
+    foreach ($items as $item) {
+        fputcsv($out, array_map("reportCsvCell", [
+            $item["item_name"], $item["category"], $item["district"],
+            $item["quantity"], $item["unit"], $item["expiry_date"], $item["item_status"]
+        ]), ",", '"', "");
+    }
+    fclose($out);
+    exit;
+}
 
 include __DIR__ . "/../layouts/header.php";
 include __DIR__ . "/../layouts/navbar.php";
@@ -46,7 +83,7 @@ include __DIR__ . "/../layouts/navbar.php";
         <?php include __DIR__ . "/../layouts/super_admin_sidebar.php"; ?>
     <?php endif; ?>
 
-    <main class="inventory-page">
+    <main class="inventory-page inventory-report">
 
         <section class="inventory-hero">
 
@@ -69,13 +106,14 @@ include __DIR__ . "/../layouts/navbar.php";
             </div>
 
             <div class="hero-actions">
+                <a class="primary-btn" href="?<?= invE(http_build_query($filters + ["export" => "csv"])) ?>">Download CSV</a>
 
                 <button
                     class="secondary-btn"
                     onclick="window.print()"
                 >
                     <i class="fa-solid fa-print"></i>
-                    Print Report
+                    Print / Save as PDF
                 </button>
 
                 <a
@@ -89,6 +127,29 @@ include __DIR__ . "/../layouts/navbar.php";
 
         </section>
 
+        <form class="inventory-filters report-filters" method="get">
+            <?php if ($role === "super_admin"): ?>
+                <select name="district" aria-label="District">
+                    <option value="">All districts</option>
+                    <?php foreach ($districts as $d): ?>
+                        <option value="<?= invE($d) ?>" <?= $district === $d ? "selected" : "" ?>><?= invE($d) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
+            <select name="category" aria-label="Category">
+                <option value="">All categories</option>
+                <?php foreach ($categories as $c): ?>
+                    <option value="<?= invE($c) ?>" <?= $category === $c ? "selected" : "" ?>><?= invE($c) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="status" aria-label="Stock status">
+                <?php foreach (["" => "All active items", "stock" => "In stock", "low" => "Low stock", "expired" => "Expired"] as $key => $label): ?>
+                    <option value="<?= invE($key) ?>" <?= $status === $key ? "selected" : "" ?>><?= invE($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button>Generate Report</button>
+        </form>
+        <p>ResQ Lanka | Generated: <?= invE($generated) ?> | Category: <?= invE($category ?: "All") ?> | Status: <?= invE(["" => "All active items", "stock" => "In stock", "low" => "Low stock", "expired" => "Expired"][$status]) ?></p>
         <section class="inventory-stats">
 
             <article>
@@ -114,16 +175,11 @@ include __DIR__ . "/../layouts/navbar.php";
                 </div>
 
                 <strong>
-                    <?= invE(
-                        number_format(
-                            (float) $stats["total_quantity"],
-                            2
-                        )
-                    ) ?>
+                    <?= (int) $stats["in_stock"] ?>
                 </strong>
 
                 <span>
-                    Total Quantity
+                    In Stock
                 </span>
 
             </article>
@@ -223,6 +279,7 @@ include __DIR__ . "/../layouts/navbar.php";
 
                         <?php endforeach; ?>
 
+                    <?php if (!$items): ?><tr><td colspan="7" class="empty">No matching inventory items.</td></tr><?php endif; ?>
                     </tbody>
 
                 </table>
