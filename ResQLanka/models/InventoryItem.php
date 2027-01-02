@@ -360,12 +360,21 @@ class InventoryItem
                 );
             }
 
+            $writeOffs = ["damaged", "lost", "expired"];
+            $isWriteOff = in_array($type, $writeOffs, true);
+            if ($isWriteOff && (!is_finite($amount) || $amount <= 0 || trim($notes) === "")) {
+                throw new RuntimeException("Enter a positive write-off quantity and reason.");
+            }
+            if ($type === "expired" && (empty($item["expiry_date"]) || $item["expiry_date"] >= date("Y-m-d"))) {
+                throw new RuntimeException("Only expired items can be written off as expired.");
+            }
+
             $before = (float) $item["quantity"];
 
             $after = $type === "stock_in"
                 ? $before + $amount
                 : (
-                    $type === "distribution"
+                    ($type === "distribution" || $isWriteOff)
                         ? $before - $amount
                         : $amount
                 );
@@ -377,7 +386,7 @@ class InventoryItem
 
             if ($after < 0) {
                 throw new RuntimeException(
-                    "Not enough stock for this distribution."
+                    "Not enough stock for this movement."
                 );
             }
 
@@ -419,11 +428,11 @@ class InventoryItem
                 ->prepare($movement)
                 ->execute([
                     "item_id" => $id,
-                    "type" => $type,
-                    "quantity" => $amount,
+                    "type" => $isWriteOff ? "adjustment" : $type,
+                    "quantity" => $isWriteOff ? $after : $amount,
                     "before" => $before,
                     "after" => $after,
-                    "notes" => $notes ?: null,
+                    "notes" => $isWriteOff ? "[Write-off: " . ucfirst($type) . "] " . $notes : ($notes ?: null),
                     "user" => $userId
                 ]);
 
