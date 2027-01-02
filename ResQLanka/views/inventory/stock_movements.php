@@ -30,10 +30,26 @@ $items = $model->search($district);
 
 $movementModel = new InventoryMovement();
 
-$movements = $movementModel->all(
-    $district,
-    200
-);
+if ($role === "district_admin" && $district === "") {
+    http_response_code(403);
+    exit("No district assigned.");
+}
+
+$pageSize = 50;
+$totalMovements = $movementModel->count($district);
+$totalPages = max(1, (int) ceil($totalMovements / $pageSize));
+$page = filter_var($_GET["page"] ?? 1, FILTER_VALIDATE_INT);
+$page = min($totalPages, max(1, $page ?: 1));
+$offset = ($page - 1) * $pageSize;
+$movements = $movementModel->all($district, $pageSize, $offset);
+
+function movementPageUrl(int $page, string $district): string
+{
+    return "stock_movements.php?" . http_build_query([
+        "page" => $page,
+        "district" => $district
+    ]);
+}
 
 $message = trim($_GET["message"] ?? "");
 
@@ -296,6 +312,17 @@ include __DIR__ . "/../layouts/navbar.php";
                     </table>
 
                 </div>
+
+                <p>Showing <?= $movements ? $offset + 1 : 0 ?>–<?= $offset + count($movements) ?> of <?= $totalMovements ?> records</p>
+                <nav class="hero-actions" aria-label="Movement history pages">
+                    <?php if ($page > 1): ?>
+                        <a class="secondary-btn" href="<?= invE(movementPageUrl($page - 1, $district)) ?>">Previous</a>
+                    <?php endif; ?>
+                    <span>Page <?= $page ?> of <?= $totalPages ?></span>
+                    <?php if ($page < $totalPages): ?>
+                        <a class="secondary-btn" href="<?= invE(movementPageUrl($page + 1, $district)) ?>">Next</a>
+                    <?php endif; ?>
+                </nav>
 
             </section>
 

@@ -11,7 +11,19 @@ class InventoryMovement
         $this->conn = (new Database())->connect();
     }
 
-    public function all(string $district = "", int $limit = 200): array
+    public function count(string $district = ""): int
+    {
+        $sql = "SELECT COUNT(*) FROM inventory_movements m
+                JOIN inventory_items i ON i.item_id = m.item_id";
+        if ($district !== "") {
+            $sql .= " WHERE i.district = :district";
+        }
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($district !== "" ? ["district" => $district] : []);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function all(string $district = "", int $limit = 200, int $offset = 0): array
     {
         $sql = "
             SELECT
@@ -35,7 +47,7 @@ class InventoryMovement
             ORDER BY
                 m.created_at DESC,
                 m.movement_id DESC
-            LIMIT :lim
+            LIMIT :lim OFFSET :offset
         ";
 
         $stmt = $this->conn->prepare($sql);
@@ -53,6 +65,7 @@ class InventoryMovement
             PDO::PARAM_INT
         );
 
+        $stmt->bindValue(":offset", max(0, $offset), PDO::PARAM_INT);
         $stmt->execute();
 
         return $stmt->fetchAll();
