@@ -174,6 +174,7 @@ function itemForm(
                         min="0"
                         step="0.01"
                         name="quantity"
+                        oninput="this.form.elements.notes.required = Number(this.value) < Number(this.defaultValue);"
                         required
                         value="<?= invE($item["quantity"] ?? 0) ?>"
                     >
@@ -191,6 +192,11 @@ function itemForm(
                 </label>
 
             </div>
+
+            <label>
+                Reason / Notes (required when reducing quantity)
+                <textarea name="notes" rows="3" placeholder="Reason for stock reduction"></textarea>
+            </label>
 
             <div class="form-grid">
 

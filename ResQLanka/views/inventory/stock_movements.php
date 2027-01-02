@@ -140,6 +140,7 @@ include __DIR__ . "/../layouts/navbar.php";
 
                     <select
                         name="movement_type"
+                        onchange="this.form.elements.notes.required = this.value === 'distribution';"
                         required
                     >
 
@@ -173,12 +174,12 @@ include __DIR__ . "/../layouts/navbar.php";
                 </label>
 
                 <label>
-                    Notes
+                    Reason / Notes (required for stock reductions)
 
                     <textarea
                         name="notes"
                         rows="3"
-                        placeholder="Optional reference or destination"
+                        placeholder="Reason, reference or destination"
                     ></textarea>
 
                 </label>
@@ -208,6 +209,7 @@ include __DIR__ . "/../layouts/navbar.php";
                                 <th>Quantity</th>
                                 <th>Before</th>
                                 <th>After</th>
+                                <th>Reason / Notes</th>
                                 <th>By</th>
                             </tr>
 
@@ -260,6 +262,8 @@ include __DIR__ . "/../layouts/navbar.php";
                                         <?= invE($m["quantity_after"]) ?>
                                     </td>
 
+                                    <td><?= invE($m["notes"] ?? "—") ?></td>
+
                                     <td>
                                         <?= invE(
                                             $m["performed_by_name"]
@@ -275,7 +279,7 @@ include __DIR__ . "/../layouts/navbar.php";
 
                                 <tr>
                                     <td
-                                        colspan="7"
+                                        colspan="8"
                                         class="empty"
                                     >
                                         No stock movements yet.
