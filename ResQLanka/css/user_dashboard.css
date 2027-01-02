@@ -584,6 +584,35 @@
     background:#e2e8f2;
 }
 
+/* Assignment Points card links */
+.stat-card .points-primary-links {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 12px;
+    margin-top: 15px;
+    width: 100%;
+}
+
+.stat-card .points-primary-links a {
+    display: inline-flex !important;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    margin-top: 0 !important;
+    white-space: nowrap;
+    width: auto;
+    flex: 0 0 auto;
+}
+
+.stat-card a.points-history-link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 12px;
+}
+
 @media(max-width:1250px) {
     .stats-grid {
         grid-template-columns:repeat(2,1fr);

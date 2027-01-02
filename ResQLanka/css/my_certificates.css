@@ -1,0 +1,133 @@
+
+/* My Certificates Page */
+
+.certificates-container {
+    padding: 30px;
+}
+
+.certificates-header {
+    margin-bottom: 25px;
+}
+
+.certificates-header h1 {
+    font-size: 26px;
+    color: #263238;
+    margin-bottom: 8px;
+}
+
+.certificates-header p {
+    color: #777;
+    font-size: 14px;
+}
+
+.certificates-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.certificate-card {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: #fff;
+    padding: 22px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+}
+
+.certificate-icon {
+    width: 55px;
+    height: 55px;
+    min-width: 55px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f0eaff;
+    color: #7045c5;
+    border-radius: 50%;
+    font-size: 25px;
+}
+
+.certificate-details {
+    flex: 1;
+}
+
+.certificate-details h2 {
+    font-size: 17px;
+    color: #263238;
+    margin-bottom: 10px;
+}
+
+.certificate-details p {
+    font-size: 13px;
+    color: #777;
+    margin: 5px 0;
+}
+
+.certificate-details strong {
+    color: #444;
+}
+
+.download-certificate-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: #315ed4;
+    color: #fff;
+    text-decoration: none;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.download-certificate-btn:hover {
+    background: #2449ad;
+}
+
+.empty-certificates {
+    text-align: center;
+    background: #fff;
+    padding: 55px 20px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+}
+
+.empty-certificates i {
+    font-size: 45px;
+    color: #7045c5;
+    margin-bottom: 18px;
+}
+
+.empty-certificates h2 {
+    color: #263238;
+    font-size: 20px;
+    margin-bottom: 10px;
+}
+
+.empty-certificates p {
+    color: #777;
+    font-size: 14px;
+}
+
+@media (max-width: 650px) {
+    .certificates-container {
+        padding: 18px;
+    }
+
+    .certificate-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .certificate-action {
+        width: 100%;
+    }
+
+    .download-certificate-btn {
+        justify-content: center;
+        width: 100%;
+    }
+}

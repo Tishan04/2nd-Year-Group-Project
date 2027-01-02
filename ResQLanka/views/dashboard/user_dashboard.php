@@ -8,8 +8,39 @@ require_once __DIR__ . "/../../config/session.php";
 requireRole("registered_user");
 
 $fullName = $_SESSION["name"] ?? "John";
-$tier = $_SESSION["tier"] ?? "Bronze";
-$points = $_SESSION["points"] ?? 0;
+
+require_once __DIR__ . "/../../config/database.php";
+
+$database = new Database();
+$conn = $database->connect();
+
+$userId = (int) ($_SESSION["user_id"] ?? 0);
+
+$stmt = $conn->prepare("
+    SELECT points, tier
+    FROM users
+    WHERE user_id = :user_id
+      AND role = 'registered_user'
+    LIMIT 1
+");
+
+$stmt->execute([
+    "user_id" => $userId
+]);
+
+$userData = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if ($userData) {
+    $points = (int) $userData["points"];
+    $tier = $userData["tier"];
+
+    // Keep the session values updated as well.
+    $_SESSION["points"] = $points;
+    $_SESSION["tier"] = $tier;
+} else {
+    $points = 0;
+    $tier = "Bronze";
+}
 
 $firstName = explode(" ", trim($fullName))[0];
 
@@ -156,9 +187,26 @@ include __DIR__ . "/../layouts/sidebar.php";
                 Assignment Points
             </h3>
 
-            <a href="../profile/view_profile.php">
-                View points
-                <i class="fa-solid fa-arrow-right"></i>
+            <div class="points-primary-links" style="display: flex !important;
+            flex-direction: row !important;
+            justify-content: flex-start !important;
+            align-items: center !important;
+            gap: 15px !important;">
+
+
+
+                <a href="../profile/view_profile.php">
+                    View points
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+                <a href="../certificates/my_certificates.php">
+                    My Certificates
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            </div>        
+            <a href="../profile/points_history.php" class="points-history-link">
+               Points History
+               <i class="fa-solid fa-arrow-right"></i>
             </a>
 
         </article>
